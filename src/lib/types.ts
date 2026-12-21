@@ -1,0 +1,81 @@
+export type TaskStatus = 'todo' | 'in_progress' | 'done'
+export type TaskPriority = 'low' | 'medium' | 'high'
+export type GoalStatus = 'active' | 'achieved' | 'cancelled'
+
+/** Calendar date in WIB, formatted YYYY-MM-DD. */
+export type DateString = string
+
+export interface Area {
+  id: string
+  user_id: string
+  name: string
+  color: string
+  sort_order: number
+  created_at: string
+}
+
+export interface Goal {
+  id: string
+  user_id: string
+  area_id: string | null
+  title: string
+  description: string | null
+  target_date: DateString | null
+  status: GoalStatus
+  created_at: string
+  updated_at: string
+}
+
+export interface Task {
+  id: string
+  user_id: string
+  title: string
+  description: string | null
+  status: TaskStatus
+  priority: TaskPriority
+  due_date: DateString | null
+  area_id: string | null
+  goal_id: string | null
+  position: number
+  completed_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type TaskInput = Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'due_date'> &
+  Partial<Pick<Task, 'area_id' | 'goal_id'>>
+
+export interface WeeklyReview {
+  id: string
+  user_id: string
+  week_start: DateString
+  progress: string | null
+  regress: string | null
+  next_plan: string | null
+  score: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface MonthlyReview {
+  id: string
+  user_id: string
+  month: DateString
+  achievements: string | null
+  shortcomings: string | null
+  next_focus: string | null
+  created_at: string
+  updated_at: string
+}
+
+export const STATUS_LABEL: Record<TaskStatus, string> = {
+  todo: 'To Do',
+  in_progress: 'In Progress',
+  done: 'Done',
+}
+
+export const PRIORITY_LABEL: Record<TaskPriority, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+}
