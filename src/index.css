@@ -1,111 +1,184 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/playfair-display";
+@import "@fontsource-variable/jetbrains-mono";
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #ffffff;
+  --bg-subtle: #faf6f6;
+  --bg-elevated: #ffffff;
+  --bg-focal: #3a1d1d;
+  --text-focal: #ffffff;
+  --text-focal-muted: #e2cece;
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --border-subtle: #e5e7eb;
+  --border-strong: #7a6565;
+  --color-primary: #ff8a8a;
+  --color-primary-hover: #ff7070;
+  --color-primary-ink: #1f0e0e;
+  --color-accent: #8affb1;
+  --color-accent-ink: #1f0e0e;
+  --color-danger-bg: #fff1f1;
+  --color-danger-text: #9e2a2b;
+  --color-danger-border: #c95b5c;
+  --color-done-bg: #ecfdf3;
+  --color-done-text: #166534;
+  --focus-ring: #3a1d1d;
+  --shadow-overlay: 0 18px 40px -12px rgba(58, 29, 29, 0.24);
+}
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #1a0d0d;
+  --bg-subtle: #231111;
+  --bg-elevated: #281414;
+  --bg-focal: #3a1d1d;
+  --text-focal: #ffffff;
+  --text-focal-muted: #e2cece;
+  --text-primary: #f7efef;
+  --text-secondary: #d8c3c3;
+  --border-subtle: #472626;
+  --border-strong: #a68282;
+  --color-primary: #ff8a8a;
+  --color-primary-hover: #ffa3a3;
+  --color-primary-ink: #1f0e0e;
+  --color-accent: #8affb1;
+  --color-accent-ink: #1f0e0e;
+  --color-danger-bg: #3b1214;
+  --color-danger-text: #ffb4b4;
+  --color-danger-border: #e07a7a;
+  --color-done-bg: #0f2e1c;
+  --color-done-text: #9ef7be;
+  --focus-ring: #ff8a8a;
+  --shadow-overlay: 0 20px 44px -12px rgba(0, 0, 0, 0.6);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    color-scheme: dark;
+    --bg-canvas: #1a0d0d;
+    --bg-subtle: #231111;
+    --bg-elevated: #281414;
+    --bg-focal: #3a1d1d;
+    --text-focal: #ffffff;
+    --text-focal-muted: #e2cece;
+    --text-primary: #f7efef;
+    --text-secondary: #d8c3c3;
+    --border-subtle: #472626;
+    --border-strong: #a68282;
+    --color-primary: #ff8a8a;
+    --color-primary-hover: #ffa3a3;
+    --color-primary-ink: #1f0e0e;
+    --color-accent: #8affb1;
+    --color-accent-ink: #1f0e0e;
+    --color-danger-bg: #3b1214;
+    --color-danger-text: #ffb4b4;
+    --color-danger-border: #e07a7a;
+    --color-done-bg: #0f2e1c;
+    --color-done-text: #9ef7be;
+    --focus-ring: #ff8a8a;
+    --shadow-overlay: 0 20px 44px -12px rgba(0, 0, 0, 0.6);
   }
 }
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+
+@layer base {
+  html {
+    font-family: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: clip;
+  }
+
+  /* Ensure Tailwind preflight does not strip pointer cursor from interactive elements. */
+  a[href],
+  button,
+  summary,
+  select,
+  label[for],
+  label:has(> input[type="checkbox"], > input[type="radio"]),
+  [role="button"],
+  [role="link"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  [role="switch"],
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"],
+  input[type="submit"],
+  input[type="button"],
+  input[type="reset"],
+  input[type="range"],
+  input[type="color"] {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  input,
+  textarea,
+  select {
+    scroll-margin-bottom: 6rem;
   }
 }
-p {
-  margin: 0;
+
+.font-display {
+  font-family: "Inter Variable", "Inter", system-ui, sans-serif;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+.font-editorial {
+  font-family: "Playfair Display Variable", "Playfair Display", Georgia, serif;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.font-mono-label {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+}
+
+.skip-link {
+  position: fixed;
+  top: -4rem;
+  left: 1rem;
+  z-index: 100;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background-color: var(--bg-focal);
+  color: var(--text-focal);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 1rem;
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
