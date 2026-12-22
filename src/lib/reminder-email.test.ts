@@ -54,4 +54,38 @@ describe('reminder-email builder', () => {
   it('escapes individual special characters', () => {
     expect(escapeHtml(`<a>&"'`)).toBe('&lt;a&gt;&amp;&quot;&#39;')
   })
+
+  it('includes uncompleted scheduled daily tasks for today in the morning digest', () => {
+    // 2026-12-22 is Tuesday (ISO 2)
+    const buckets = groupTasksForDigest(
+      [],
+      '2026-12-22',
+      [
+        {
+          id: 'dt-1',
+          user_id: 'u1',
+          title: 'Olahraga & peregangan',
+          area_id: null,
+          days_of_week: [1, 2, 3, 4, 5],
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+        {
+          id: 'dt-2',
+          user_id: 'u1',
+          title: 'Sudah dicentang',
+          area_id: null,
+          days_of_week: [1, 2, 3, 4, 5, 6, 7],
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      [{ daily_task_id: 'dt-2', completed_on: '2026-12-22' }],
+    )
+
+    expect(buckets.dailyToday).toEqual([{ id: 'dt-1', title: 'Olahraga & peregangan' }])
+    const email = buildReminderEmail(buckets, '2026-12-22', 'https://progres.vercel.app')
+    expect(email.subject).toContain('1 task harian tetap hari ini')
+    expect(email.html).toContain('Olahraga &amp; peregangan')
+  })
 })

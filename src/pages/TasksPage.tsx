@@ -9,6 +9,7 @@ import { TaskFormDialog } from '../components/tasks/TaskFormDialog'
 import { TaskRow } from '../components/tasks/TaskRow'
 import { useAreas } from '../hooks/useAreas'
 import { useGoals } from '../hooks/useGoals'
+import { useMonthlyReviews, useWeeklyReviews } from '../hooks/useReviews'
 import { useCreateTask, useDeleteTask, useTasks, useUpdateTask } from '../hooks/useTasks'
 import { todayWib } from '../lib/dates'
 import {
@@ -24,15 +25,19 @@ import {
   STATUS_LABEL,
   type Area,
   type Goal,
+  type MonthlyReview,
   type Task,
   type TaskInput,
   type TaskPatch,
   type TaskStatus,
+  type WeeklyReview,
 } from '../lib/types'
 
 const EMPTY_TASKS: Task[] = []
 const EMPTY_AREAS: Area[] = []
 const EMPTY_GOALS: Goal[] = []
+const EMPTY_WEEKLY: WeeklyReview[] = []
+const EMPTY_MONTHLY: MonthlyReview[] = []
 
 export function TasksPage() {
   const today = todayWib()
@@ -40,6 +45,8 @@ export function TasksPage() {
   const tasksQuery = useTasks()
   const areasQuery = useAreas()
   const goalsQuery = useGoals()
+  const weeklyReviewsQuery = useWeeklyReviews()
+  const monthlyReviewsQuery = useMonthlyReviews()
   const createTask = useCreateTask()
   const updateTask = useUpdateTask()
   const deleteTask = useDeleteTask()
@@ -173,7 +180,12 @@ export function TasksPage() {
       </header>
 
       {!tasksQuery.isLoading && !tasksQuery.isError ? (
-        <ReminderBanner tasks={tasks} today={today} />
+        <ReminderBanner
+          tasks={tasks}
+          today={today}
+          weeklyReviews={weeklyReviewsQuery.data ?? EMPTY_WEEKLY}
+          monthlyReviews={monthlyReviewsQuery.data ?? EMPTY_MONTHLY}
+        />
       ) : null}
 
       {inlineError ? (

@@ -16,6 +16,17 @@ interface TaskRow {
   due_date: string | null
 }
 
+interface DailyTaskRow {
+  id: string
+  title: string
+  days_of_week: number[]
+}
+
+interface DailyTaskLogRow {
+  daily_task_id: string
+  completed_on: string
+}
+
 interface UserSettingRow {
   user_id: string
   email_reminder: boolean
@@ -31,7 +42,8 @@ const PRIORITY_LABEL: Record<TaskRow['priority'], string> = {
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
+  'Access-Control-Allow-Headers':
+    'authorization, x-client-info, apikey, content-type, x-cron-secret',
 }
 
 function escapeHtml(input: string): string {
@@ -67,6 +79,11 @@ function addDaysIso(date: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
+function isoDayOfWeek(date: string): number {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay()
+  return day === 0 ? 7 : day
+}
+
 function formatDateId(date: string): string {
   return new Intl.DateTimeFormat('id-ID', {
     day: 'numeric',
@@ -78,6 +95,7 @@ function formatDateId(date: string): string {
 
 function composeDigest(
   tasks: TaskRow[],
+  dailyTasksToday: DailyTaskRow[],
   today: string,
   appUrl: string,
   isTest: boolean,
@@ -94,7 +112,8 @@ function composeDigest(
     else if (task.due_date === tomorrow) dueTomorrow.push(task)
   }
 
-  const totalCount = overdue.length + dueToday.length + dueTomorrow.length
+  const totalCount =
+    overdue.length + dueToday.length + dueTomorrow.length + dailyTasksToday.length
   const dateLabel = formatDateId(today)
   const cleanUrl = appUrl.replace(/\/+$/, '')
   const prefix = isTest ? '[Uji Coba] ' : ''
@@ -102,9 +121,11 @@ function composeDigest(
   const subject =
     overdue.length > 0
       ? `${prefix}Progres ${dateLabel}: ${overdue.length} task terlambat, ${dueToday.length} tenggat hari ini`
-      : totalCount > 0
+      : dueToday.length > 0 || dueTomorrow.length > 0
         ? `${prefix}Progres ${dateLabel}: ${dueToday.length} hari ini, ${dueTomorrow.length} besok`
-        : `${prefix}Progres ${dateLabel}: tidak ada tenggat mendesak`
+        : dailyTasksToday.length > 0
+          ? `${prefix}Progres ${dateLabel}: ${dailyTasksToday.length} task harian tetap hari ini`
+          : `${prefix}Progres ${dateLabel}: tidak ada tenggat mendesak`
 
   const sectionHtml = (heading: string, items: TaskRow[]) => {
     if (items.length === 0) return ''
@@ -124,11 +145,28 @@ function composeDigest(
     )
   }
 
+  const dailySectionHtml = (items: DailyTaskRow[]) => {
+    if (items.length === 0) return ''
+    const rows = items
+      .map(
+        (item) =>
+          `<li style="margin:0 0 8px 0;padding:8px 12px;border:1px solid #d6c7c7;border-radius:8px;background:#ffffff;">` +
+          `<strong>${escapeHtml(item.title)}</strong> ` +
+          `<span style="font-family:monospace;font-size:12px;color:#4b5563;">[Rutinitas hari ini]</span></li>`,
+      )
+      .join('')
+    return (
+      `<h2 style="font-size:15px;margin:20px 0 10px 0;color:#111827;">Task harian tetap hari ini (${items.length})</h2>` +
+      `<ul style="list-style:none;padding:0;margin:0;">${rows}</ul>`
+    )
+  }
+
   const bodyHtml =
     totalCount === 0
-      ? `<p style="font-size:14px;line-height:1.6;color:#4b5563;">Tidak ada task terbuka yang terlambat, jatuh tempo hari ini, atau besok.</p>`
+      ? `<p style="font-size:14px;line-height:1.6;color:#4b5563;">Tidak ada task terbuka yang terlambat, jatuh tempo hari ini/besok, atau rutinitas harian yang belum dicentang.</p>`
       : sectionHtml('Melewati tenggat', overdue) +
         sectionHtml('Jatuh tempo hari ini', dueToday) +
+        dailySectionHtml(dailyTasksToday) +
         sectionHtml('Jatuh tempo besok', dueTomorrow)
 
   const html = `<!doctype html>
@@ -163,16 +201,55 @@ function composeDigest(
     )
   }
 
+  const dailySectionText = (items: DailyTaskRow[]) => {
+    if (items.length === 0) return ''
+    return (
+      `Task harian tetap hari ini (${items.length}):\n` +
+      items.map((item) => `- [ ] ${item.title}`).join('\n') +
+      '\n\n'
+    )
+  }
+
   const text =
     `Progres - Ringkasan tenggat ${dateLabel}\n\n` +
     (totalCount === 0
-      ? 'Tidak ada task terbuka yang terlambat, jatuh tempo hari ini, atau besok.\n\n'
+      ? 'Tidak ada task terbuka yang terlambat, jatuh tempo hari ini/besok, atau rutinitas harian yang belum dicentang.\n\n'
       : sectionText('Melewati tenggat', overdue) +
         sectionText('Jatuh tempo hari ini', dueToday) +
+        dailySectionText(dailyTasksToday) +
         sectionText('Jatuh tempo besok', dueTomorrow)) +
     `Buka aplikasi: ${cleanUrl}\n`
 
   return { totalCount, subject, html, text }
+}
+
+async function fetchUncompletedDailyTasksForToday(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+  today: string,
+): Promise<DailyTaskRow[]> {
+  // Gracefully return [] if migration 0004_daily_tasks.sql has not been applied yet.
+  const { data: dailyData, error: dailyErr } = await admin
+    .from('daily_tasks')
+    .select('id, title, days_of_week')
+    .eq('user_id', userId)
+
+  if (dailyErr || !dailyData || dailyData.length === 0) return []
+
+  const { data: logsData } = await admin
+    .from('daily_task_logs')
+    .select('daily_task_id, completed_on')
+    .eq('user_id', userId)
+    .eq('completed_on', today)
+
+  const doneIds = new Set(
+    ((logsData ?? []) as DailyTaskLogRow[]).map((l) => l.daily_task_id),
+  )
+  const dow = isoDayOfWeek(today)
+
+  return (dailyData as DailyTaskRow[]).filter(
+    (dt) => Array.isArray(dt.days_of_week) && dt.days_of_week.includes(dow) && !doneIds.has(dt.id),
+  )
 }
 
 async function sendViaResend(
@@ -276,7 +353,8 @@ Deno.serve(async (req: Request) => {
       )
     }
 
-    const digest = composeDigest((tasksData ?? []) as TaskRow[], today, appUrl, true)
+    const dailyToday = await fetchUncompletedDailyTasksForToday(admin, targetUser.id, today)
+    const digest = composeDigest((tasksData ?? []) as TaskRow[], dailyToday, today, appUrl, true)
     try {
       await sendViaResend(
         resendApiKey,
@@ -341,7 +419,8 @@ Deno.serve(async (req: Request) => {
       continue
     }
 
-    const digest = composeDigest((tasksData ?? []) as TaskRow[], today, appUrl, false)
+    const dailyToday = await fetchUncompletedDailyTasksForToday(admin, row.user_id, today)
+    const digest = composeDigest((tasksData ?? []) as TaskRow[], dailyToday, today, appUrl, false)
     if (digest.totalCount === 0) {
       skippedNoTasks++
       continue

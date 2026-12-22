@@ -1,11 +1,19 @@
+import { isDailyTaskScheduledOn } from './daily-tasks'
 import { addDays, formatDate } from './dates'
 import { isDueOn, isOverdue } from './metrics'
-import { PRIORITY_LABEL, type DateString, type Task } from './types'
+import {
+  PRIORITY_LABEL,
+  type DailyTask,
+  type DailyTaskLog,
+  type DateString,
+  type Task,
+} from './types'
 
 export interface ReminderDigestBuckets {
   overdue: Task[]
   dueToday: Task[]
   dueTomorrow: Task[]
+  dailyToday: Pick<DailyTask, 'id' | 'title'>[]
   totalCount: number
 }
 
@@ -18,7 +26,12 @@ export function escapeHtml(input: string): string {
     .replaceAll("'", '&#39;')
 }
 
-export function groupTasksForDigest(tasks: Task[], today: DateString): ReminderDigestBuckets {
+export function groupTasksForDigest(
+  tasks: Task[],
+  today: DateString,
+  dailyTasks: DailyTask[] = [],
+  dailyLogsToday: Pick<DailyTaskLog, 'daily_task_id' | 'completed_on'>[] = [],
+): ReminderDigestBuckets {
   const tomorrow = addDays(today, 1)
   const overdue: Task[] = []
   const dueToday: Task[] = []
@@ -31,11 +44,19 @@ export function groupTasksForDigest(tasks: Task[], today: DateString): ReminderD
     else if (isDueOn(task, tomorrow)) dueTomorrow.push(task)
   }
 
+  const completedTodayIds = new Set(
+    dailyLogsToday.filter((l) => l.completed_on === today).map((l) => l.daily_task_id),
+  )
+  const dailyToday = dailyTasks
+    .filter((dt) => isDailyTaskScheduledOn(dt, today) && !completedTodayIds.has(dt.id))
+    .map((dt) => ({ id: dt.id, title: dt.title }))
+
   return {
     overdue,
     dueToday,
     dueTomorrow,
-    totalCount: overdue.length + dueToday.length + dueTomorrow.length,
+    dailyToday,
+    totalCount: overdue.length + dueToday.length + dueTomorrow.length + dailyToday.length,
   }
 }
 
@@ -58,9 +79,11 @@ export function buildReminderEmail(
   const subject =
     buckets.overdue.length > 0
       ? `${prefix}Progres ${dateLabel}: ${buckets.overdue.length} task terlambat, ${buckets.dueToday.length} tenggat hari ini`
-      : buckets.totalCount > 0
+      : buckets.dueToday.length > 0 || buckets.dueTomorrow.length > 0
         ? `${prefix}Progres ${dateLabel}: ${buckets.dueToday.length} hari ini, ${buckets.dueTomorrow.length} besok`
-        : `${prefix}Progres ${dateLabel}: tidak ada tenggat mendesak`
+        : buckets.dailyToday.length > 0
+          ? `${prefix}Progres ${dateLabel}: ${buckets.dailyToday.length} task harian tetap hari ini`
+          : `${prefix}Progres ${dateLabel}: tidak ada tenggat mendesak`
 
   const renderSectionHtml = (heading: string, items: Task[]) => {
     if (items.length === 0) return ''
@@ -82,11 +105,30 @@ export function buildReminderEmail(
     )
   }
 
+  const renderDailyHtml = (items: Pick<DailyTask, 'id' | 'title'>[]) => {
+    if (items.length === 0) return ''
+    const rows = items
+      .map(
+        (item) =>
+          `<li style="margin:0 0 8px 0;padding:8px 12px;border:1px solid #d6c7c7;border-radius:8px;background:#ffffff;">` +
+          `<strong>${escapeHtml(item.title)}</strong> ` +
+          `<span style="font-family:monospace;font-size:12px;color:#4b5563;">[Rutinitas hari ini]</span>` +
+          `</li>`,
+      )
+      .join('')
+
+    return (
+      `<h2 style="font-size:15px;margin:20px 0 10px 0;color:#111827;">Task harian tetap hari ini (${items.length})</h2>` +
+      `<ul style="list-style:none;padding:0;margin:0;">${rows}</ul>`
+    )
+  }
+
   const bodyContentHtml =
     buckets.totalCount === 0
-      ? `<p style="font-size:14px;line-height:1.6;color:#4b5563;">Tidak ada task terbuka yang terlambat, jatuh tempo hari ini, atau besok.</p>`
+      ? `<p style="font-size:14px;line-height:1.6;color:#4b5563;">Tidak ada task terbuka yang terlambat, jatuh tempo hari ini/besok, atau rutinitas harian yang belum dicentang.</p>`
       : renderSectionHtml('Melewati tenggat', buckets.overdue) +
         renderSectionHtml('Jatuh tempo hari ini', buckets.dueToday) +
+        renderDailyHtml(buckets.dailyToday) +
         renderSectionHtml('Jatuh tempo besok', buckets.dueTomorrow)
 
   const html = `<!doctype html>
@@ -116,12 +158,19 @@ export function buildReminderEmail(
     return `${heading} (${items.length}):\n${lines.join('\n')}\n\n`
   }
 
+  const renderDailyText = (items: Pick<DailyTask, 'id' | 'title'>[]) => {
+    if (items.length === 0) return ''
+    const lines = items.map((item) => `- [ ] ${item.title}`)
+    return `Task harian tetap hari ini (${items.length}):\n${lines.join('\n')}\n\n`
+  }
+
   const text =
     `Progres - Ringkasan tenggat ${dateLabel}\n\n` +
     (buckets.totalCount === 0
-      ? 'Tidak ada task terbuka yang terlambat, jatuh tempo hari ini, atau besok.\n\n'
+      ? 'Tidak ada task terbuka yang terlambat, jatuh tempo hari ini/besok, atau rutinitas harian yang belum dicentang.\n\n'
       : renderSectionText('Melewati tenggat', buckets.overdue) +
         renderSectionText('Jatuh tempo hari ini', buckets.dueToday) +
+        renderDailyText(buckets.dailyToday) +
         renderSectionText('Jatuh tempo besok', buckets.dueTomorrow)) +
     `Buka aplikasi: ${cleanUrl}\n`
 
