@@ -7,6 +7,8 @@ export type TaskSortBy = 'due' | 'priority' | 'newest'
 export type StatusFilter = 'all' | TaskStatus
 export type PriorityFilter = 'all' | TaskPriority
 export type DueFilter = 'all' | 'overdue' | 'today' | 'tomorrow' | 'week' | 'no_date'
+/** `'all'` = all items, `'none'` = items without area/goal, or a specific UUID/id. */
+export type EntityFilter = 'all' | 'none' | string
 
 export interface TaskFilterState {
   view: TaskViewMode
@@ -14,6 +16,8 @@ export interface TaskFilterState {
   status: StatusFilter
   priority: PriorityFilter
   due: DueFilter
+  area: EntityFilter
+  goal: EntityFilter
   sort: TaskSortBy
 }
 
@@ -23,6 +27,8 @@ export const DEFAULT_TASK_FILTERS: TaskFilterState = {
   status: 'all',
   priority: 'all',
   due: 'all',
+  area: 'all',
+  goal: 'all',
   sort: 'due',
 }
 
@@ -37,6 +43,8 @@ export function parseTaskFilters(params: URLSearchParams): TaskFilterState {
   const rawStatus = params.get('status') as StatusFilter | null
   const rawPriority = params.get('priority') as PriorityFilter | null
   const rawDue = params.get('due') as DueFilter | null
+  const rawArea = params.get('area')?.trim() || DEFAULT_TASK_FILTERS.area
+  const rawGoal = params.get('goal')?.trim() || DEFAULT_TASK_FILTERS.goal
   const rawSort = params.get('sort') as TaskSortBy | null
   const rawQuery = params.get('q') ?? ''
 
@@ -49,6 +57,8 @@ export function parseTaskFilters(params: URLSearchParams): TaskFilterState {
         ? rawPriority
         : DEFAULT_TASK_FILTERS.priority,
     due: rawDue && VALID_DUES.has(rawDue) ? rawDue : DEFAULT_TASK_FILTERS.due,
+    area: rawArea,
+    goal: rawGoal,
     sort: rawSort && VALID_SORTS.has(rawSort) ? rawSort : DEFAULT_TASK_FILTERS.sort,
   }
 }
@@ -60,6 +70,8 @@ export function serializeTaskFilters(state: TaskFilterState): URLSearchParams {
   if (state.status !== DEFAULT_TASK_FILTERS.status) params.set('status', state.status)
   if (state.priority !== DEFAULT_TASK_FILTERS.priority) params.set('priority', state.priority)
   if (state.due !== DEFAULT_TASK_FILTERS.due) params.set('due', state.due)
+  if (state.area !== DEFAULT_TASK_FILTERS.area) params.set('area', state.area)
+  if (state.goal !== DEFAULT_TASK_FILTERS.goal) params.set('goal', state.goal)
   if (state.sort !== DEFAULT_TASK_FILTERS.sort) params.set('sort', state.sort)
   return params
 }
@@ -69,7 +81,9 @@ export function hasActiveFilters(state: TaskFilterState): boolean {
     state.q.trim() !== '' ||
     state.status !== 'all' ||
     state.priority !== 'all' ||
-    state.due !== 'all'
+    state.due !== 'all' ||
+    state.area !== 'all' ||
+    state.goal !== 'all'
   )
 }
 
@@ -88,15 +102,22 @@ function matchesDueFilter(task: Task, due: DueFilter, today: DateString): boolea
 
 export function filterTasks(
   tasks: Task[],
-  filters: Pick<TaskFilterState, 'q' | 'status' | 'priority' | 'due'>,
+  filters: Pick<TaskFilterState, 'q' | 'status' | 'priority' | 'due'> &
+    Partial<Pick<TaskFilterState, 'area' | 'goal'>>,
   today: DateString,
 ): Task[] {
   const needle = filters.q.trim().toLowerCase()
+  const areaFilter = filters.area ?? 'all'
+  const goalFilter = filters.goal ?? 'all'
 
   return tasks.filter((task) => {
     if (filters.status !== 'all' && task.status !== filters.status) return false
     if (filters.priority !== 'all' && task.priority !== filters.priority) return false
     if (!matchesDueFilter(task, filters.due, today)) return false
+    if (areaFilter === 'none' && task.area_id !== null) return false
+    if (areaFilter !== 'all' && areaFilter !== 'none' && task.area_id !== areaFilter) return false
+    if (goalFilter === 'none' && task.goal_id !== null) return false
+    if (goalFilter !== 'all' && goalFilter !== 'none' && task.goal_id !== goalFilter) return false
     if (needle !== '') {
       const inTitle = task.title.toLowerCase().includes(needle)
       const inDesc = (task.description ?? '').toLowerCase().includes(needle)

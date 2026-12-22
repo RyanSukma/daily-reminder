@@ -20,13 +20,16 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { dueLabel, formatDate, toWibDate } from '../../lib/dates'
 import { computeKanbanPosition, sortKanbanColumn } from '../../lib/filters'
 import { isOverdue } from '../../lib/metrics'
 import {
   PRIORITY_LABEL,
   STATUS_LABEL,
+  type Area,
   type DateString,
+  type Goal,
   type Task,
   type TaskPatch,
   type TaskPriority,
@@ -50,6 +53,8 @@ function parseColumnId(id: string): TaskStatus | null {
 interface KanbanBoardProps {
   tasks: Task[]
   today: DateString
+  areaById?: Map<string, Area>
+  goalById?: Map<string, Goal>
   busyTaskId?: string | null
   onMoveTask: (task: Task, patch: TaskPatch) => void
   onEdit: (task: Task) => void
@@ -59,6 +64,8 @@ interface KanbanBoardProps {
 export function KanbanBoard({
   tasks,
   today,
+  areaById,
+  goalById,
   busyTaskId = null,
   onMoveTask,
   onEdit,
@@ -205,6 +212,8 @@ export function KanbanBoard({
             status={status}
             tasks={tasksByColumn[status]}
             today={today}
+            areaById={areaById}
+            goalById={goalById}
             busyTaskId={busyTaskId}
             onQuickMove={handleQuickMove}
             onEdit={onEdit}
@@ -233,6 +242,8 @@ interface KanbanColumnProps {
   status: TaskStatus
   tasks: Task[]
   today: DateString
+  areaById?: Map<string, Area>
+  goalById?: Map<string, Goal>
   busyTaskId: string | null
   onQuickMove: (task: Task, targetStatus: TaskStatus) => void
   onEdit: (task: Task) => void
@@ -243,6 +254,8 @@ function KanbanColumn({
   status,
   tasks,
   today,
+  areaById,
+  goalById,
   busyTaskId,
   onQuickMove,
   onEdit,
@@ -294,6 +307,8 @@ function KanbanColumn({
                 key={task.id}
                 task={task}
                 today={today}
+                area={task.area_id ? (areaById?.get(task.area_id) ?? null) : null}
+                goal={task.goal_id ? (goalById?.get(task.goal_id) ?? null) : null}
                 busy={busyTaskId === task.id}
                 onQuickMove={onQuickMove}
                 onEdit={onEdit}
@@ -310,6 +325,8 @@ function KanbanColumn({
 interface SortableKanbanCardProps {
   task: Task
   today: DateString
+  area: Area | null
+  goal: Goal | null
   busy: boolean
   onQuickMove: (task: Task, targetStatus: TaskStatus) => void
   onEdit: (task: Task) => void
@@ -325,6 +342,8 @@ const PRIORITY_TEXT: Record<TaskPriority, string> = {
 function SortableKanbanCard({
   task,
   today,
+  area,
+  goal,
   busy,
   onQuickMove,
   onEdit,
@@ -426,6 +445,26 @@ function SortableKanbanCard({
         >
           {PRIORITY_TEXT[task.priority]}
         </span>
+
+        {area ? (
+          <span className="font-mono-label inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]">
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 rounded-full border border-[var(--border-strong)]"
+              style={{ backgroundColor: area.color }}
+            />
+            <span>{area.name}</span>
+          </span>
+        ) : null}
+
+        {goal ? (
+          <Link
+            to={`/goal/${goal.id}`}
+            className="font-mono-label inline-flex max-w-full items-center truncate rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] underline-offset-2 hover:underline"
+          >
+            Goal: {goal.title}
+          </Link>
+        ) : null}
 
         {task.due_date ? (
           <span

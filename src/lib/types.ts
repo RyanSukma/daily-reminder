@@ -49,6 +49,16 @@ export type TaskPatch = Partial<TaskInput> & {
   position?: number
 }
 
+export type AreaInput = Pick<Area, 'name' | 'color'> & {
+  sort_order?: number
+}
+
+export type AreaPatch = Partial<AreaInput>
+
+export type GoalInput = Pick<Goal, 'title' | 'description' | 'area_id' | 'target_date' | 'status'>
+
+export type GoalPatch = Partial<GoalInput>
+
 export interface WeeklyReview {
   id: string
   user_id: string
@@ -82,4 +92,10 @@ export const PRIORITY_LABEL: Record<TaskPriority, string> = {
   low: 'Low',
   medium: 'Medium',
   high: 'High',
+}
+
+export const GOAL_STATUS_LABEL: Record<GoalStatus, string> = {
+  active: 'Aktif',
+  achieved: 'Tercapai',
+  cancelled: 'Dibatalkan',
 }

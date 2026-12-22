@@ -7,6 +7,8 @@ import { KanbanBoard } from '../components/tasks/KanbanBoard'
 import { TaskFilters } from '../components/tasks/TaskFilters'
 import { TaskFormDialog } from '../components/tasks/TaskFormDialog'
 import { TaskRow } from '../components/tasks/TaskRow'
+import { useAreas } from '../hooks/useAreas'
+import { useGoals } from '../hooks/useGoals'
 import { useCreateTask, useDeleteTask, useTasks, useUpdateTask } from '../hooks/useTasks'
 import { todayWib } from '../lib/dates'
 import {
@@ -20,6 +22,8 @@ import {
 } from '../lib/filters'
 import {
   STATUS_LABEL,
+  type Area,
+  type Goal,
   type Task,
   type TaskInput,
   type TaskPatch,
@@ -27,11 +31,15 @@ import {
 } from '../lib/types'
 
 const EMPTY_TASKS: Task[] = []
+const EMPTY_AREAS: Area[] = []
+const EMPTY_GOALS: Goal[] = []
 
 export function TasksPage() {
   const today = todayWib()
   const [searchParams, setSearchParams] = useSearchParams()
   const tasksQuery = useTasks()
+  const areasQuery = useAreas()
+  const goalsQuery = useGoals()
   const createTask = useCreateTask()
   const updateTask = useUpdateTask()
   const deleteTask = useDeleteTask()
@@ -42,6 +50,10 @@ export function TasksPage() {
   const [inlineError, setInlineError] = useState<string | null>(null)
 
   const tasks = tasksQuery.data ?? EMPTY_TASKS
+  const areas = areasQuery.data ?? EMPTY_AREAS
+  const goals = goalsQuery.data ?? EMPTY_GOALS
+  const areaById = useMemo(() => new Map(areas.map((a) => [a.id, a])), [areas])
+  const goalById = useMemo(() => new Map(goals.map((g) => [g.id, g])), [goals])
   const filters = useMemo(() => parseTaskFilters(searchParams), [searchParams])
   const filtersActive = hasActiveFilters(filters)
 
@@ -176,6 +188,8 @@ export function TasksPage() {
       {!tasksQuery.isLoading && !tasksQuery.isError && (tasks.length > 0 || filtersActive) ? (
         <TaskFilters
           filters={filters}
+          areas={areas}
+          goals={goals}
           totalCount={tasks.length}
           filteredCount={filteredTasks.length}
           onChange={updateFilters}
@@ -253,6 +267,8 @@ export function TasksPage() {
         <KanbanBoard
           tasks={filteredTasks}
           today={today}
+          areaById={areaById}
+          goalById={goalById}
           busyTaskId={busyTaskId}
           onMoveTask={handlePatchTask}
           onEdit={openEditDialog}
@@ -274,6 +290,8 @@ export function TasksPage() {
                 key={task.id}
                 task={task}
                 today={today}
+                area={task.area_id ? (areaById.get(task.area_id) ?? null) : null}
+                goal={task.goal_id ? (goalById.get(task.goal_id) ?? null) : null}
                 busy={busyTaskId === task.id}
                 onStatusChange={handleStatusChange}
                 onEdit={openEditDialog}
@@ -305,6 +323,8 @@ export function TasksPage() {
                     key={task.id}
                     task={task}
                     today={today}
+                    area={task.area_id ? (areaById.get(task.area_id) ?? null) : null}
+                    goal={task.goal_id ? (goalById.get(task.goal_id) ?? null) : null}
                     busy={busyTaskId === task.id}
                     onStatusChange={handleStatusChange}
                     onEdit={openEditDialog}
@@ -331,6 +351,8 @@ export function TasksPage() {
                     key={task.id}
                     task={task}
                     today={today}
+                    area={task.area_id ? (areaById.get(task.area_id) ?? null) : null}
+                    goal={task.goal_id ? (goalById.get(task.goal_id) ?? null) : null}
                     busy={busyTaskId === task.id}
                     onStatusChange={handleStatusChange}
                     onEdit={openEditDialog}
@@ -349,6 +371,8 @@ export function TasksPage() {
       <TaskFormDialog
         open={formOpen}
         initialTask={editingTask}
+        areas={areas}
+        goals={goals}
         submitting={createTask.isPending || updateTask.isPending}
         submitError={submitError}
         onClose={() => {

@@ -5,6 +5,8 @@ import { AuthProvider } from './hooks/AuthProvider'
 import { useAuth } from './hooks/useAuth'
 import { ThemeProvider } from './lib/theme'
 import { AuthPage } from './pages/AuthPage'
+import { GoalDetailPage } from './pages/GoalDetailPage'
+import { GoalsPage } from './pages/GoalsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TasksPage } from './pages/TasksPage'
 import { TodayPage } from './pages/TodayPage'
@@ -50,6 +52,8 @@ export default function App() {
               <Route element={<ProtectedRoutes />}>
                 <Route index element={<TodayPage />} />
                 <Route path="task" element={<TasksPage />} />
+                <Route path="goal" element={<GoalsPage />} />
+                <Route path="goal/:goalId" element={<GoalDetailPage />} />
                 <Route path="pengaturan" element={<SettingsPage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -40,10 +40,66 @@ describe('TaskFormDialog', () => {
         status: 'todo',
         priority: 'high',
         due_date: '2026-12-24',
+        area_id: null,
+        goal_id: null,
       })
     })
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('automatically fills area_id when selecting a goal linked to an area', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <TaskFormDialog
+        open={true}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+        areas={[
+          {
+            id: 'area-kuliah',
+            user_id: 'u1',
+            name: 'Kuliah',
+            color: '#3b82f6',
+            sort_order: 1,
+            created_at: '2026-12-20T00:00:00Z',
+          },
+        ]}
+        goals={[
+          {
+            id: 'goal-ipk',
+            user_id: 'u1',
+            area_id: 'area-kuliah',
+            title: 'IPK Semester 3.8',
+            description: null,
+            target_date: null,
+            status: 'active',
+            created_at: '2026-12-20T00:00:00Z',
+            updated_at: '2026-12-20T00:00:00Z',
+          },
+        ]}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText(/Judul task/i), {
+      target: { value: 'Latihan soal UTS' },
+    })
+    fireEvent.change(screen.getByLabelText(/Goal terkait/i), {
+      target: { value: 'goal-ipk' },
+    })
+
+    expect(screen.getByLabelText(/Area hidup/i)).toHaveValue('area-kuliah')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan task' }))
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Latihan soal UTS',
+          goal_id: 'goal-ipk',
+          area_id: 'area-kuliah',
+        }),
+      )
+    })
   })
 })

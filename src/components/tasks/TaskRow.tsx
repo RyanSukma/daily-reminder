@@ -1,9 +1,12 @@
+import { Link } from 'react-router'
 import { dueLabel, formatDate, toWibDate } from '../../lib/dates'
 import { isOverdue } from '../../lib/metrics'
 import {
   PRIORITY_LABEL,
   STATUS_LABEL,
+  type Area,
   type DateString,
+  type Goal,
   type Task,
   type TaskPriority,
   type TaskStatus,
@@ -13,6 +16,9 @@ import { CheckIcon } from '../Icons'
 interface TaskRowProps {
   task: Task
   today: DateString
+  area?: Area | null
+  goal?: Goal | null
+  hideGoalBadge?: boolean
   busy?: boolean
   onStatusChange: (task: Task, nextStatus: TaskStatus) => void
   onEdit: (task: Task) => void
@@ -28,6 +34,9 @@ const PRIORITY_MARKER: Record<TaskPriority, string> = {
 export function TaskRow({
   task,
   today,
+  area = null,
+  goal = null,
+  hideGoalBadge = false,
   busy = false,
   onStatusChange,
   onEdit,
@@ -85,6 +94,26 @@ export function TaskRow({
 
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <PriorityBadge priority={task.priority} />
+
+              {area ? (
+                <span className="font-mono-label inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                  <span
+                    aria-hidden="true"
+                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--border-strong)]"
+                    style={{ backgroundColor: area.color }}
+                  />
+                  <span>{area.name}</span>
+                </span>
+              ) : null}
+
+              {goal && !hideGoalBadge ? (
+                <Link
+                  to={`/goal/${goal.id}`}
+                  className="font-mono-label inline-flex items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-primary)] underline-offset-2 hover:underline"
+                >
+                  Goal: {goal.title}
+                </Link>
+              ) : null}
 
               {task.due_date ? (
                 <span

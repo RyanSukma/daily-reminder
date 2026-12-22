@@ -8,11 +8,13 @@ import {
   type TaskSortBy,
   type TaskViewMode,
 } from '../../lib/filters'
-import { PRIORITY_LABEL, STATUS_LABEL } from '../../lib/types'
+import { PRIORITY_LABEL, STATUS_LABEL, type Area, type Goal } from '../../lib/types'
 import { SearchIcon } from '../Icons'
 
 interface TaskFiltersProps {
   filters: TaskFilterState
+  areas: Area[]
+  goals: Goal[]
   totalCount: number
   filteredCount: number
   onChange: (patch: Partial<TaskFilterState>) => void
@@ -41,6 +43,8 @@ const SORT_OPTIONS: { value: TaskSortBy; label: string }[] = [
 
 export function TaskFilters({
   filters,
+  areas,
+  goals,
   totalCount,
   filteredCount,
   onChange,
@@ -51,6 +55,8 @@ export function TaskFilters({
   const statusId = `${idPrefix}-status`
   const priorityId = `${idPrefix}-priority`
   const dueId = `${idPrefix}-due`
+  const areaId = `${idPrefix}-area`
+  const goalId = `${idPrefix}-goal`
   const sortId = `${idPrefix}-sort`
 
   const filtersActive = hasActiveFilters(filters)
@@ -114,11 +120,7 @@ export function TaskFilters({
         </div>
       </div>
 
-      <div
-        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
-          filters.view === 'list' ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
-        }`}
-      >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <label
             htmlFor={statusId}
@@ -177,6 +179,52 @@ export function TaskFilters({
                 {opt.label}
               </option>
             ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor={areaId}
+            className="font-mono-label block text-[11px] font-semibold text-[var(--text-secondary)]"
+          >
+            AREA HIDUP
+          </label>
+          <select
+            id={areaId}
+            value={filters.area}
+            onChange={(event) => onChange({ area: event.target.value })}
+            className="mt-1.5 min-h-11 w-full rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+          >
+            <option value="all">Semua area</option>
+            {areas.map((area) => (
+              <option key={area.id} value={area.id}>
+                {area.name}
+              </option>
+            ))}
+            <option value="none">Tanpa area</option>
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor={goalId}
+            className="font-mono-label block text-[11px] font-semibold text-[var(--text-secondary)]"
+          >
+            GOAL
+          </label>
+          <select
+            id={goalId}
+            value={filters.goal}
+            onChange={(event) => onChange({ goal: event.target.value })}
+            className="mt-1.5 min-h-11 w-full rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-sm text-[var(--text-primary)]"
+          >
+            <option value="all">Semua goal</option>
+            {goals.map((goal) => (
+              <option key={goal.id} value={goal.id}>
+                {goal.title}
+              </option>
+            ))}
+            <option value="none">Tanpa goal</option>
           </select>
         </div>
 

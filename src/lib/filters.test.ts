@@ -113,6 +113,30 @@ describe('filterTasks', () => {
       ),
     ).toEqual(['4'])
   })
+
+  it('filters by area_id and goal_id including none', () => {
+    const withRelations: Task[] = [
+      makeTask({ id: 'r1', title: 'A', area_id: 'area-1', goal_id: 'goal-1' }),
+      makeTask({ id: 'r2', title: 'B', area_id: 'area-1', goal_id: null }),
+      makeTask({ id: 'r3', title: 'C', area_id: null, goal_id: null }),
+    ]
+    const base = { q: '', status: 'all' as const, priority: 'all' as const, due: 'all' as const }
+
+    expect(filterTasks(withRelations, { ...base, area: 'area-1' }, today).map((t) => t.id)).toEqual([
+      'r1',
+      'r2',
+    ])
+    expect(filterTasks(withRelations, { ...base, area: 'none' }, today).map((t) => t.id)).toEqual([
+      'r3',
+    ])
+    expect(filterTasks(withRelations, { ...base, goal: 'goal-1' }, today).map((t) => t.id)).toEqual([
+      'r1',
+    ])
+    expect(filterTasks(withRelations, { ...base, goal: 'none' }, today).map((t) => t.id)).toEqual([
+      'r2',
+      'r3',
+    ])
+  })
 })
 
 describe('sortTasks', () => {

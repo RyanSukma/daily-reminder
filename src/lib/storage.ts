@@ -1,8 +1,20 @@
 import { supabase } from './supabase'
-import type { Area, Task, TaskInput, TaskPatch } from './types'
+import type {
+  Area,
+  AreaInput,
+  AreaPatch,
+  Goal,
+  GoalInput,
+  GoalPatch,
+  Task,
+  TaskInput,
+  TaskPatch,
+} from './types'
 
 const PREVIEW_TASKS_KEY = 'progres.preview.tasks'
 const PREVIEW_AREAS_KEY = 'progres.preview.areas'
+const PREVIEW_GOALS_KEY = 'progres.preview.goals'
+const PREVIEW_AREAS_INITIALIZED_KEY = 'progres.preview.areas.initialized'
 export const PREVIEW_USER_ID = 'local-preview-user'
 
 const DEFAULT_AREAS: Omit<Area, 'id' | 'user_id' | 'created_at'>[] = [
@@ -14,30 +26,29 @@ const DEFAULT_AREAS: Omit<Area, 'id' | 'user_id' | 'created_at'>[] = [
   { name: 'Pengembangan Diri', color: '#f97316', sort_order: 6 },
 ]
 
-function readPreviewTasks(): Task[] {
-  const raw = window.localStorage.getItem(PREVIEW_TASKS_KEY)
+function readJsonList<T>(key: string): T[] {
+  const raw = window.localStorage.getItem(key)
   if (!raw) return []
   try {
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as Task[]) : []
+    return Array.isArray(parsed) ? (parsed as T[]) : []
   } catch {
     return []
   }
 }
 
-function writePreviewTasks(tasks: Task[]): void {
-  window.localStorage.setItem(PREVIEW_TASKS_KEY, JSON.stringify(tasks))
+function writeJsonList<T>(key: string, items: T[]): void {
+  window.localStorage.setItem(key, JSON.stringify(items))
 }
 
 function ensurePreviewAreas(): Area[] {
-  const raw = window.localStorage.getItem(PREVIEW_AREAS_KEY)
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed as Area[]
-    } catch {
-      // Fall through to re-seed corrupted local preview data.
+  const initialized = window.localStorage.getItem(PREVIEW_AREAS_INITIALIZED_KEY) === '1'
+  const existing = readJsonList<Area>(PREVIEW_AREAS_KEY)
+  if (initialized || existing.length > 0) {
+    if (!initialized) {
+      window.localStorage.setItem(PREVIEW_AREAS_INITIALIZED_KEY, '1')
     }
+    return existing
   }
   const now = new Date().toISOString()
   const seeded: Area[] = DEFAULT_AREAS.map((area, index) => ({
@@ -48,7 +59,8 @@ function ensurePreviewAreas(): Area[] {
     sort_order: area.sort_order,
     created_at: now,
   }))
-  window.localStorage.setItem(PREVIEW_AREAS_KEY, JSON.stringify(seeded))
+  writeJsonList(PREVIEW_AREAS_KEY, seeded)
+  window.localStorage.setItem(PREVIEW_AREAS_INITIALIZED_KEY, '1')
   return seeded
 }
 
@@ -60,13 +72,245 @@ export async function fetchAreas(isPreview: boolean): Promise<Area[]> {
     .from('areas')
     .select('*')
     .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true })
   if (error) throw new Error(error.message)
   return (data ?? []) as Area[]
 }
 
+export async function createAreaRecord(input: AreaInput, isPreview: boolean): Promise<Area> {
+  if (isPreview) {
+    const areas = ensurePreviewAreas()
+    const maxOrder = areas.reduce((max, item) => Math.max(max, item.sort_order), 0)
+    const next: Area = {
+      id: crypto.randomUUID(),
+      user_id: PREVIEW_USER_ID,
+      name: input.name.trim(),
+      color: input.color,
+      sort_order: input.sort_order ?? maxOrder + 1,
+      created_at: new Date().toISOString(),
+    }
+    writeJsonList(PREVIEW_AREAS_KEY, [...areas, next])
+    return next
+  }
+
+  let sortOrder = input.sort_order
+  if (sortOrder === undefined) {
+    const { data: lastRow } = await supabase
+      .from('areas')
+      .select('sort_order')
+      .order('sort_order', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    sortOrder = ((lastRow as { sort_order?: number } | null)?.sort_order ?? 0) + 1
+  }
+
+  const { data, error } = await supabase
+    .from('areas')
+    .insert({
+      name: input.name.trim(),
+      color: input.color,
+      sort_order: sortOrder,
+    })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as Area
+}
+
+export async function updateAreaRecord(
+  id: string,
+  patch: AreaPatch,
+  isPreview: boolean,
+): Promise<Area> {
+  if (isPreview) {
+    const areas = ensurePreviewAreas()
+    const idx = areas.findIndex((a) => a.id === id)
+    if (idx === -1) throw new Error('Area hidup tidak ditemukan.')
+    const updated: Area = {
+      ...areas[idx],
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.color !== undefined ? { color: patch.color } : {}),
+      ...(patch.sort_order !== undefined ? { sort_order: patch.sort_order } : {}),
+    }
+    const copy = [...areas]
+    copy[idx] = updated
+    writeJsonList(PREVIEW_AREAS_KEY, copy)
+    return updated
+  }
+
+  const cleanPatch: Record<string, unknown> = {}
+  if (patch.name !== undefined) cleanPatch.name = patch.name.trim()
+  if (patch.color !== undefined) cleanPatch.color = patch.color
+  if (patch.sort_order !== undefined) cleanPatch.sort_order = patch.sort_order
+
+  const { data, error } = await supabase
+    .from('areas')
+    .update(cleanPatch)
+    .eq('id', id)
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as Area
+}
+
+export async function reorderAreasRecords(orderedIds: string[], isPreview: boolean): Promise<void> {
+  if (isPreview) {
+    const areas = ensurePreviewAreas()
+    const orderMap = new Map(orderedIds.map((id, idx) => [id, idx + 1]))
+    const next = areas.map((area) => ({
+      ...area,
+      sort_order: orderMap.get(area.id) ?? area.sort_order,
+    }))
+    writeJsonList(PREVIEW_AREAS_KEY, next)
+    return
+  }
+
+  const updates = orderedIds.map((id, index) =>
+    supabase
+      .from('areas')
+      .update({ sort_order: index + 1 })
+      .eq('id', id),
+  )
+  const results = await Promise.all(updates)
+  const failed = results.find((res) => res.error)
+  if (failed?.error) throw new Error(failed.error.message)
+}
+
+export async function deleteAreaRecord(id: string, isPreview: boolean): Promise<void> {
+  if (isPreview) {
+    const areas = ensurePreviewAreas().filter((a) => a.id !== id)
+    writeJsonList(PREVIEW_AREAS_KEY, areas)
+
+    // Mirror Postgres `on delete set null` on goals and tasks.
+    const goals = readJsonList<Goal>(PREVIEW_GOALS_KEY).map((g) =>
+      g.area_id === id ? { ...g, area_id: null } : g,
+    )
+    writeJsonList(PREVIEW_GOALS_KEY, goals)
+
+    const tasks = readJsonList<Task>(PREVIEW_TASKS_KEY).map((t) =>
+      t.area_id === id ? { ...t, area_id: null } : t,
+    )
+    writeJsonList(PREVIEW_TASKS_KEY, tasks)
+    return
+  }
+
+  const { error } = await supabase.from('areas').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+export async function fetchGoals(isPreview: boolean): Promise<Goal[]> {
+  if (isPreview) {
+    return readJsonList<Goal>(PREVIEW_GOALS_KEY).sort((a, b) =>
+      b.created_at.localeCompare(a.created_at),
+    )
+  }
+  const { data, error } = await supabase
+    .from('goals')
+    .select('*')
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as Goal[]
+}
+
+export async function createGoalRecord(input: GoalInput, isPreview: boolean): Promise<Goal> {
+  if (isPreview) {
+    const now = new Date().toISOString()
+    const goals = readJsonList<Goal>(PREVIEW_GOALS_KEY)
+    const next: Goal = {
+      id: crypto.randomUUID(),
+      user_id: PREVIEW_USER_ID,
+      area_id: input.area_id || null,
+      title: input.title.trim(),
+      description: input.description?.trim() ? input.description.trim() : null,
+      target_date: input.target_date || null,
+      status: input.status,
+      created_at: now,
+      updated_at: now,
+    }
+    writeJsonList(PREVIEW_GOALS_KEY, [next, ...goals])
+    return next
+  }
+
+  const payload = {
+    area_id: input.area_id || null,
+    title: input.title.trim(),
+    description: input.description?.trim() ? input.description.trim() : null,
+    target_date: input.target_date || null,
+    status: input.status,
+  }
+  const { data, error } = await supabase.from('goals').insert(payload).select('*').single()
+  if (error) throw new Error(error.message)
+  return data as Goal
+}
+
+export async function updateGoalRecord(
+  id: string,
+  patch: GoalPatch,
+  isPreview: boolean,
+): Promise<Goal> {
+  if (isPreview) {
+    const goals = readJsonList<Goal>(PREVIEW_GOALS_KEY)
+    const idx = goals.findIndex((g) => g.id === id)
+    if (idx === -1) throw new Error('Goal tidak ditemukan.')
+    const current = goals[idx]
+    const updated: Goal = {
+      ...current,
+      ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+      ...(patch.description !== undefined
+        ? { description: patch.description?.trim() ? patch.description.trim() : null }
+        : {}),
+      ...(patch.area_id !== undefined ? { area_id: patch.area_id || null } : {}),
+      ...(patch.target_date !== undefined ? { target_date: patch.target_date || null } : {}),
+      ...(patch.status !== undefined ? { status: patch.status } : {}),
+      updated_at: new Date().toISOString(),
+    }
+    const copy = [...goals]
+    copy[idx] = updated
+    writeJsonList(PREVIEW_GOALS_KEY, copy)
+    return updated
+  }
+
+  const cleanPatch: Record<string, unknown> = {}
+  if (patch.title !== undefined) cleanPatch.title = patch.title.trim()
+  if (patch.description !== undefined) {
+    cleanPatch.description = patch.description?.trim() ? patch.description.trim() : null
+  }
+  if (patch.area_id !== undefined) cleanPatch.area_id = patch.area_id || null
+  if (patch.target_date !== undefined) cleanPatch.target_date = patch.target_date || null
+  if (patch.status !== undefined) cleanPatch.status = patch.status
+
+  const { data, error } = await supabase
+    .from('goals')
+    .update(cleanPatch)
+    .eq('id', id)
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as Goal
+}
+
+export async function deleteGoalRecord(id: string, isPreview: boolean): Promise<void> {
+  if (isPreview) {
+    const goals = readJsonList<Goal>(PREVIEW_GOALS_KEY).filter((g) => g.id !== id)
+    writeJsonList(PREVIEW_GOALS_KEY, goals)
+
+    // Mirror Postgres `on delete set null` on tasks referencing this goal.
+    const tasks = readJsonList<Task>(PREVIEW_TASKS_KEY).map((t) =>
+      t.goal_id === id ? { ...t, goal_id: null } : t,
+    )
+    writeJsonList(PREVIEW_TASKS_KEY, tasks)
+    return
+  }
+
+  const { error } = await supabase.from('goals').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
 export async function fetchTasks(isPreview: boolean): Promise<Task[]> {
   if (isPreview) {
-    return readPreviewTasks().sort((a, b) => b.created_at.localeCompare(a.created_at))
+    return readJsonList<Task>(PREVIEW_TASKS_KEY).sort((a, b) =>
+      b.created_at.localeCompare(a.created_at),
+    )
   }
   const { data, error } = await supabase
     .from('tasks')
@@ -79,7 +323,7 @@ export async function fetchTasks(isPreview: boolean): Promise<Task[]> {
 export async function createTaskRecord(input: TaskInput, isPreview: boolean): Promise<Task> {
   if (isPreview) {
     const now = new Date().toISOString()
-    const tasks = readPreviewTasks()
+    const tasks = readJsonList<Task>(PREVIEW_TASKS_KEY)
     const next: Task = {
       id: crypto.randomUUID(),
       user_id: PREVIEW_USER_ID,
@@ -88,14 +332,14 @@ export async function createTaskRecord(input: TaskInput, isPreview: boolean): Pr
       status: input.status,
       priority: input.priority,
       due_date: input.due_date || null,
-      area_id: input.area_id ?? null,
-      goal_id: input.goal_id ?? null,
+      area_id: input.area_id || null,
+      goal_id: input.goal_id || null,
       position: Date.now(),
       completed_at: input.status === 'done' ? now : null,
       created_at: now,
       updated_at: now,
     }
-    writePreviewTasks([next, ...tasks])
+    writeJsonList(PREVIEW_TASKS_KEY, [next, ...tasks])
     return next
   }
 
@@ -105,8 +349,8 @@ export async function createTaskRecord(input: TaskInput, isPreview: boolean): Pr
     status: input.status,
     priority: input.priority,
     due_date: input.due_date || null,
-    area_id: input.area_id ?? null,
-    goal_id: input.goal_id ?? null,
+    area_id: input.area_id || null,
+    goal_id: input.goal_id || null,
   }
   const { data, error } = await supabase.from('tasks').insert(payload).select('*').single()
   if (error) throw new Error(error.message)
@@ -119,7 +363,7 @@ export async function updateTaskRecord(
   isPreview: boolean,
 ): Promise<Task> {
   if (isPreview) {
-    const tasks = readPreviewTasks()
+    const tasks = readJsonList<Task>(PREVIEW_TASKS_KEY)
     const idx = tasks.findIndex((t) => t.id === id)
     if (idx === -1) throw new Error('Task tidak ditemukan.')
     const current = tasks[idx]
@@ -143,15 +387,15 @@ export async function updateTaskRecord(
       status: nextStatus,
       priority: patch.priority ?? current.priority,
       ...(patch.due_date !== undefined ? { due_date: patch.due_date || null } : {}),
-      ...(patch.area_id !== undefined ? { area_id: patch.area_id ?? null } : {}),
-      ...(patch.goal_id !== undefined ? { goal_id: patch.goal_id ?? null } : {}),
+      ...(patch.area_id !== undefined ? { area_id: patch.area_id || null } : {}),
+      ...(patch.goal_id !== undefined ? { goal_id: patch.goal_id || null } : {}),
       ...(patch.position !== undefined ? { position: patch.position } : {}),
       completed_at: completedAt,
       updated_at: now,
     }
     const copy = [...tasks]
     copy[idx] = updated
-    writePreviewTasks(copy)
+    writeJsonList(PREVIEW_TASKS_KEY, copy)
     return updated
   }
 
@@ -163,8 +407,8 @@ export async function updateTaskRecord(
   if (patch.status !== undefined) cleanPatch.status = patch.status
   if (patch.priority !== undefined) cleanPatch.priority = patch.priority
   if (patch.due_date !== undefined) cleanPatch.due_date = patch.due_date || null
-  if (patch.area_id !== undefined) cleanPatch.area_id = patch.area_id
-  if (patch.goal_id !== undefined) cleanPatch.goal_id = patch.goal_id
+  if (patch.area_id !== undefined) cleanPatch.area_id = patch.area_id || null
+  if (patch.goal_id !== undefined) cleanPatch.goal_id = patch.goal_id || null
   if (patch.position !== undefined) cleanPatch.position = patch.position
 
   const { data, error } = await supabase
@@ -179,8 +423,11 @@ export async function updateTaskRecord(
 
 export async function deleteTaskRecord(id: string, isPreview: boolean): Promise<void> {
   if (isPreview) {
-    const tasks = readPreviewTasks()
-    writePreviewTasks(tasks.filter((t) => t.id !== id))
+    const tasks = readJsonList<Task>(PREVIEW_TASKS_KEY)
+    writeJsonList(
+      PREVIEW_TASKS_KEY,
+      tasks.filter((t) => t.id !== id),
+    )
     return
   }
   const { error } = await supabase.from('tasks').delete().eq('id', id)

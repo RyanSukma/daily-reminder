@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  createAreaRecord,
+  createGoalRecord,
   createTaskRecord,
+  deleteAreaRecord,
+  deleteGoalRecord,
   deleteTaskRecord,
   fetchAreas,
+  fetchGoals,
   fetchTasks,
+  reorderAreasRecords,
+  updateAreaRecord,
+  updateGoalRecord,
   updateTaskRecord,
 } from './storage'
 
@@ -49,5 +57,54 @@ describe('local preview storage', () => {
 
     await deleteTaskRecord(created.id, true)
     expect(await fetchTasks(true)).toHaveLength(0)
+  })
+
+  it('manages area & goal CRUD, reordering, and cascades set-null on delete', async () => {
+    const area = await createAreaRecord({ name: 'Organisasi', color: '#14b8a6' }, true)
+    const updatedArea = await updateAreaRecord(area.id, { name: 'Organisasi Kampus' }, true)
+    expect(updatedArea.name).toBe('Organisasi Kampus')
+
+    const allAreas = await fetchAreas(true)
+    const reversedIds = [...allAreas].reverse().map((a) => a.id)
+    await reorderAreasRecords(reversedIds, true)
+    const reordered = await fetchAreas(true)
+    expect(reordered[0].id).toBe(area.id)
+
+    const goal = await createGoalRecord(
+      {
+        title: 'Lulus tepat waktu',
+        description: 'Selesaikan seluruh SKS wajib',
+        area_id: area.id,
+        target_date: '2027-06-30',
+        status: 'active',
+      },
+      true,
+    )
+    const updatedGoal = await updateGoalRecord(goal.id, { title: 'Lulus cumlaude' }, true)
+    expect(updatedGoal.title).toBe('Lulus cumlaude')
+
+    const linkedTask = await createTaskRecord(
+      {
+        title: 'Bimbingan bab 1',
+        description: null,
+        status: 'todo',
+        priority: 'high',
+        due_date: null,
+        area_id: area.id,
+        goal_id: goal.id,
+      },
+      true,
+    )
+
+    // Deleting an area sets area_id to null on linked goals and tasks without deleting them.
+    await deleteAreaRecord(area.id, true)
+    expect((await fetchGoals(true))[0].area_id).toBeNull()
+    expect((await fetchTasks(true))[0].area_id).toBeNull()
+
+    // Deleting a goal sets goal_id to null on linked tasks without deleting the tasks.
+    await deleteGoalRecord(goal.id, true)
+    expect(await fetchGoals(true)).toHaveLength(0)
+    const remainingTask = (await fetchTasks(true)).find((t) => t.id === linkedTask.id)
+    expect(remainingTask?.goal_id).toBeNull()
   })
 })

@@ -10,7 +10,7 @@ vi.mock('./lib/supabase', () => ({
 
 import App from './App'
 
-describe('App end-to-end interactive flow (Phases 1 & 2)', () => {
+describe('App end-to-end interactive flow (Phases 1 to 3)', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
@@ -201,7 +201,63 @@ describe('App end-to-end interactive flow (Phases 1 & 2)', () => {
       expect(screen.queryByText('Revisi final makalah Metodologi')).not.toBeInTheDocument()
     })
 
-    // 10. Navigate to Pengaturan, verify 6 areas & dark mode, then sign out
+    // 10. Phase 3: Create a Goal under Kuliah, link 2 tasks, complete 1 -> verify 50% progress
+    fireEvent.click(within(desktopNav).getByRole('link', { name: 'Goal' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Goal per area hidup' }),
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah goal pertama' }))
+    const goalDialog = screen.getByRole('dialog')
+    fireEvent.change(within(goalDialog).getByLabelText(/Judul goal/i), {
+      target: { value: 'Kuasai Algoritma dan Struktur Data' },
+    })
+    const areaSelectInGoal = within(goalDialog).getByLabelText(/Area hidup/i)
+    const kuliahOption = Array.from(areaSelectInGoal.querySelectorAll('option')).find(
+      (opt) => opt.textContent === 'Kuliah',
+    )
+    fireEvent.change(areaSelectInGoal, { target: { value: kuliahOption?.value ?? '' } })
+    fireEvent.click(within(goalDialog).getByRole('button', { name: 'Simpan goal' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    // Open Goal Detail page
+    fireEvent.click(screen.getByRole('link', { name: 'Detail & task' }))
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Kuasai Algoritma dan Struktur Data',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+
+    // Add 2 tasks directly under this goal
+    for (const taskTitle of ['Implementasi Binary Search Tree', 'Latihan Graph BFS dan DFS']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Tambah task untuk goal ini' }))
+      const tDialog = screen.getByRole('dialog')
+      fireEvent.change(within(tDialog).getByLabelText(/Judul task/i), {
+        target: { value: taskTitle },
+      })
+      fireEvent.click(within(tDialog).getByRole('button', { name: 'Simpan task' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    }
+
+    // Complete 1 of the 2 tasks -> verify automatic 50% progress
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Tandai "Implementasi Binary Search Tree" selesai',
+      }),
+    )
+    await waitFor(() => {
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+    })
+    expect(screen.getByText('1 DARI 2 TASK SELESAI')).toBeInTheDocument()
+
+    // Jump to /task?goal=... via "Buka di Semua Task atau Kanban"
+    fireEvent.click(screen.getByRole('link', { name: 'Buka di Semua Task atau Kanban' }))
+    expect(window.location.search).toContain('goal=')
+    expect(await screen.findByText('Latihan Graph BFS dan DFS')).toBeInTheDocument()
+
+    // 11. Navigate to Pengaturan, test Area CRUD & reordering, dark mode, then sign out
     fireEvent.click(within(desktopNav).getByRole('link', { name: 'Pengaturan' }))
     for (const areaName of [
       'Kuliah',
@@ -213,6 +269,26 @@ describe('App end-to-end interactive flow (Phases 1 & 2)', () => {
     ]) {
       expect(await screen.findByText(areaName)).toBeInTheDocument()
     }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah area' }))
+    const areaDialog = screen.getByRole('dialog')
+    fireEvent.change(within(areaDialog).getByLabelText(/Nama area/i), {
+      target: { value: 'Organisasi Kampus' },
+    })
+    fireEvent.click(within(areaDialog).getByRole('button', { name: 'Simpan area' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByText('Organisasi Kampus')).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Naikkan urutan area Organisasi Kampus' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus area Organisasi Kampus' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Ya, hapus area' }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByText('Organisasi Kampus')).not.toBeInTheDocument()
+    })
 
     fireEvent.click(screen.getByRole('button', { name: /^Gelap\b/ }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')

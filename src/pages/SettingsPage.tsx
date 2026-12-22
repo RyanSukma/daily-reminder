@@ -1,4 +1,4 @@
-import { useAreas } from '../hooks/useAreas'
+import { AreaManager } from '../components/areas/AreaManager'
 import { useAuth } from '../hooks/useAuth'
 import { useTheme, type ThemeMode } from '../lib/theme-context'
 
@@ -23,9 +23,6 @@ const THEME_OPTIONS: { value: ThemeMode; label: string; hint: string }[] = [
 export function SettingsPage() {
   const { mode, resolved, setMode } = useTheme()
   const { isPreview, isSupabaseConfigured, userEmail, signOut } = useAuth()
-  const areasQuery = useAreas()
-
-  const areas = areasQuery.data ?? []
 
   return (
     <div className="space-y-8">
@@ -37,7 +34,7 @@ export function SettingsPage() {
           Pengaturan
         </h1>
         <p className="font-editorial mt-2 max-w-2xl text-base leading-relaxed text-[var(--text-secondary)]">
-          Atur tema tampilan, periksa area hidup yang aktif di akunmu, dan kelola sesi masuk.
+          Atur tema tampilan, kelola daftar area hidup untuk Goal dan Task, serta atur sesi akunmu.
         </p>
       </header>
 
@@ -100,59 +97,12 @@ export function SettingsPage() {
             Area hidup
           </h2>
           <p className="font-editorial mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
-            Enam area bawaan dibuat otomatis saat akun baru terdaftar. Fitur tambah, ubah, hapus
-            area, dan Goal hadir di Fase 3.
+            Tambah, ubah nama atau warna, urutkan prioritas tampilan, atau hapus area hidup sesuai
+            fokus hidupmu saat ini.
           </p>
         </div>
 
-        <div>
-          {areasQuery.isLoading ? (
-            <p
-              role="status"
-              className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 text-sm text-[var(--text-secondary)]"
-            >
-              Memuat daftar area hidup...
-            </p>
-          ) : areasQuery.isError ? (
-            <div
-              role="alert"
-              className="rounded-[8px] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-4 text-sm text-[var(--color-danger-text)]"
-            >
-              <p>
-                Gagal memuat area hidup:{' '}
-                {areasQuery.error instanceof Error ? areasQuery.error.message : 'Terjadi gangguan.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => void areasQuery.refetch()}
-                className="mt-3 inline-flex min-h-11 items-center justify-center rounded-[8px] border border-[var(--color-danger-border)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--color-danger-text)]"
-              >
-                Coba muat ulang
-              </button>
-            </div>
-          ) : areas.length === 0 ? (
-            <p className="rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-4 text-sm text-[var(--text-secondary)]">
-              Belum ada area hidup di akun ini. Pastikan trigger <code>seed_default_areas</code>{' '}
-              pada file migrasi SQL sudah dijalankan sebelum pendaftaran akun.
-            </p>
-          ) : (
-            <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {areas.map((area) => (
-                <li
-                  key={area.id}
-                  className="flex items-center gap-3 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-3"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0 rounded-full border border-[var(--border-strong)]"
-                    style={{ backgroundColor: area.color }}
-                  />
-                  <span className="font-display text-sm font-medium">{area.name}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <AreaManager />
       </section>
 
       <section

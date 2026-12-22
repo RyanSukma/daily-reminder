@@ -130,3 +130,17 @@ export function GripIcon(props: IconProps) {
     </svg>
   )
 }
+
+export function GoalFlagIcon(props: IconProps) {
+  return (
+    <svg {...baseProps} {...props}>
+      <path d="M4.5 3.5V16.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="square" />
+      <path
+        d="M4.5 4.25H15.25L13.25 7.5L15.25 10.75H4.5"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="miter"
+      />
+    </svg>
+  )
+}

@@ -5,6 +5,7 @@ import { useTasks } from '../hooks/useTasks'
 import { formatDate, todayWib } from '../lib/dates'
 import { getDeadlineReminders } from '../lib/filters'
 import {
+  GoalFlagIcon,
   SettingsSlidersIcon,
   SidebarToggleIcon,
   TaskLedgerIcon,
@@ -22,6 +23,7 @@ interface NavBadge {
 interface NavItem {
   to: string
   label: string
+  mobileLabel?: string
   group: 'workspace' | 'system'
   icon: (props: { className?: string }) => ReactNode
   end?: boolean
@@ -31,6 +33,7 @@ interface NavItem {
 const PAGE_TITLES: Record<string, string> = {
   '/': 'Hari Ini · Progres',
   '/task': 'Semua Task · Progres',
+  '/goal': 'Goal · Progres',
   '/pengaturan': 'Pengaturan · Progres',
 }
 
@@ -89,9 +92,16 @@ export function AppLayout() {
     {
       to: '/task',
       label: 'Semua Task',
+      mobileLabel: 'Task',
       group: 'workspace',
       icon: (props) => <TaskLedgerIcon {...props} />,
       badge: taskBadge,
+    },
+    {
+      to: '/goal',
+      label: 'Goal',
+      group: 'workspace',
+      icon: (props) => <GoalFlagIcon {...props} />,
     },
     {
       to: '/pengaturan',
@@ -248,14 +258,15 @@ export function AppLayout() {
           aria-label="Navigasi utama seluler"
           className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-overlay)] md:hidden"
         >
-          <ul className="mx-auto grid max-w-md grid-cols-3 gap-2">
+          <ul className="mx-auto grid max-w-lg grid-cols-4 gap-1.5">
             {navItems.map((item) => (
               <li key={item.to}>
                 <NavLink
                   to={item.to}
                   end={item.end}
+                  aria-label={item.label}
                   className={({ isActive }) =>
-                    `relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-[8px] px-2 py-1.5 text-xs transition-colors active:translate-y-px ${
+                    `relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-[8px] px-1.5 py-1.5 text-xs transition-colors active:translate-y-px ${
                       isActive
                         ? 'bg-[var(--bg-focal)] font-semibold text-[var(--text-focal)]'
                         : 'border border-transparent font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
@@ -268,7 +279,7 @@ export function AppLayout() {
                         {item.icon({})}
                       </span>
                       <span className="flex items-center gap-1">
-                        <span>{item.label}</span>
+                        <span>{item.mobileLabel ?? item.label}</span>
                         {item.badge ? (
                           <span
                             aria-label={item.badge.ariaLabel}

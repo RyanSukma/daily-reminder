@@ -4,6 +4,8 @@ import { z } from 'zod'
 import {
   PRIORITY_LABEL,
   STATUS_LABEL,
+  type Area,
+  type Goal,
   type Task,
   type TaskInput,
   type TaskPriority,
@@ -23,6 +25,8 @@ const taskFormSchema = z.object({
   due_date: z
     .string()
     .refine((val) => val === '' || /^\d{4}-\d{2}-\d{2}$/.test(val), 'Format tanggal belum valid.'),
+  area_id: z.string(),
+  goal_id: z.string(),
 })
 
 type TaskFormValues = z.infer<typeof taskFormSchema>
@@ -45,6 +49,10 @@ const taskResolver: Resolver<TaskFormValues> = async (values) => {
 interface TaskFormDialogProps {
   open: boolean
   initialTask?: Task | null
+  areas?: Area[]
+  goals?: Goal[]
+  defaultAreaId?: string | null
+  defaultGoalId?: string | null
   submitting?: boolean
   submitError?: string | null
   onClose: () => void
@@ -53,10 +61,16 @@ interface TaskFormDialogProps {
 
 const STATUS_OPTIONS: TaskStatus[] = ['todo', 'in_progress', 'done']
 const PRIORITY_OPTIONS: TaskPriority[] = ['low', 'medium', 'high']
+const EMPTY_AREAS: Area[] = []
+const EMPTY_GOALS: Goal[] = []
 
 export function TaskFormDialog({
   open,
   initialTask,
+  areas = EMPTY_AREAS,
+  goals = EMPTY_GOALS,
+  defaultAreaId = null,
+  defaultGoalId = null,
   submitting = false,
   submitError = null,
   onClose,
@@ -69,6 +83,7 @@ export function TaskFormDialog({
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<TaskFormValues>({
     resolver: taskResolver,
@@ -78,6 +93,8 @@ export function TaskFormDialog({
       status: 'todo',
       priority: 'medium',
       due_date: '',
+      area_id: '',
+      goal_id: '',
     },
   })
 
@@ -90,6 +107,8 @@ export function TaskFormDialog({
         status: initialTask.status,
         priority: initialTask.priority,
         due_date: initialTask.due_date ?? '',
+        area_id: initialTask.area_id ?? '',
+        goal_id: initialTask.goal_id ?? '',
       })
     } else {
       reset({
@@ -98,9 +117,11 @@ export function TaskFormDialog({
         status: 'todo',
         priority: 'medium',
         due_date: '',
+        area_id: defaultAreaId ?? '',
+        goal_id: defaultGoalId ?? '',
       })
     }
-  }, [open, initialTask, reset])
+  }, [open, initialTask, defaultAreaId, defaultGoalId, reset])
 
   const submitForm = handleSubmit(async (values) => {
     await onSubmit({
@@ -109,8 +130,16 @@ export function TaskFormDialog({
       status: values.status,
       priority: values.priority,
       due_date: values.due_date || null,
+      area_id: values.area_id || null,
+      goal_id: values.goal_id || null,
     })
   })
+
+  const goalField = register('goal_id')
+  const areaMap = new Map(areas.map((a) => [a.id, a.name]))
+  const selectableGoals = goals.filter(
+    (g) => g.status !== 'cancelled' || g.id === initialTask?.goal_id,
+  )
 
   const titleInputId = `${idPrefix}-title`
   const titleErrorId = `${idPrefix}-title-error`
@@ -118,6 +147,8 @@ export function TaskFormDialog({
   const statusInputId = `${idPrefix}-status`
   const priorityInputId = `${idPrefix}-priority`
   const dueInputId = `${idPrefix}-due`
+  const areaInputId = `${idPrefix}-area`
+  const goalInputId = `${idPrefix}-goal`
 
   return (
     <Dialog
@@ -126,8 +157,8 @@ export function TaskFormDialog({
       title={isEditing ? 'Ubah task' : 'Tambah task baru'}
       description={
         isEditing
-          ? 'Perbarui detail pekerjaan, status pengerjaan, atau tenggat waktu.'
-          : 'Catat pekerjaan baru beserta prioritas dan tanggal jatuh temponya.'
+          ? 'Perbarui detail pekerjaan, hubungan goal/area, atau tenggat waktu.'
+          : 'Catat pekerjaan baru beserta prioritas, area hidup, atau goal yang didukung.'
       }
     >
       <form onSubmit={(e) => void submitForm(e)} noValidate className="space-y-4">
@@ -181,6 +212,56 @@ export function TaskFormDialog({
             </p>
           ) : null}
         </div>
+
+        {areas.length > 0 || selectableGoals.length > 0 ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor={goalInputId} className="block text-sm font-medium">
+                Goal terkait (opsional)
+              </label>
+              <select
+                id={goalInputId}
+                {...goalField}
+                onChange={(event) => {
+                  void goalField.onChange(event)
+                  const pickedGoal = goals.find((g) => g.id === event.target.value)
+                  if (pickedGoal?.area_id) {
+                    setValue('area_id', pickedGoal.area_id)
+                  }
+                }}
+                className="mt-1.5 min-h-11 w-full rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)]"
+              >
+                <option value="">Tanpa goal</option>
+                {selectableGoals.map((goal) => {
+                  const areaName = goal.area_id ? areaMap.get(goal.area_id) : null
+                  return (
+                    <option key={goal.id} value={goal.id}>
+                      {areaName ? `[${areaName}] ${goal.title}` : goal.title}
+                    </option>
+                  )
+                })}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor={areaInputId} className="block text-sm font-medium">
+                Area hidup (opsional)
+              </label>
+              <select
+                id={areaInputId}
+                {...register('area_id')}
+                className="mt-1.5 min-h-11 w-full rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)]"
+              >
+                <option value="">Tanpa area</option>
+                {areas.map((area) => (
+                  <option key={area.id} value={area.id}>
+                    {area.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>

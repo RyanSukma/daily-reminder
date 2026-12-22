@@ -5,10 +5,12 @@ import { ReminderBanner } from '../components/ReminderBanner'
 import { DeleteTaskDialog } from '../components/tasks/DeleteTaskDialog'
 import { TaskFormDialog } from '../components/tasks/TaskFormDialog'
 import { TaskRow } from '../components/tasks/TaskRow'
+import { useAreas } from '../hooks/useAreas'
+import { useGoals } from '../hooks/useGoals'
 import { useCreateTask, useDeleteTask, useTasks, useUpdateTask } from '../hooks/useTasks'
 import { formatDate, todayWib, toWibDate } from '../lib/dates'
-import { isDueOn, isOverdue } from '../lib/metrics'
-import type { Task, TaskInput, TaskPriority, TaskStatus } from '../lib/types'
+import { isDueOn, isOverdue, progressPercent } from '../lib/metrics'
+import type { Area, Goal, Task, TaskInput, TaskPriority, TaskStatus } from '../lib/types'
 
 const PRIORITY_WEIGHT: Record<TaskPriority, number> = {
   high: 0,
@@ -17,10 +19,14 @@ const PRIORITY_WEIGHT: Record<TaskPriority, number> = {
 }
 
 const EMPTY_TASKS: Task[] = []
+const EMPTY_AREAS: Area[] = []
+const EMPTY_GOALS: Goal[] = []
 
 export function TodayPage() {
   const today = todayWib()
   const tasksQuery = useTasks()
+  const areasQuery = useAreas()
+  const goalsQuery = useGoals()
   const createTask = useCreateTask()
   const updateTask = useUpdateTask()
   const deleteTask = useDeleteTask()
@@ -31,6 +37,15 @@ export function TodayPage() {
   const [inlineError, setInlineError] = useState<string | null>(null)
 
   const tasks = tasksQuery.data ?? EMPTY_TASKS
+  const areas = areasQuery.data ?? EMPTY_AREAS
+  const goals = goalsQuery.data ?? EMPTY_GOALS
+
+  const areaById = useMemo(() => new Map(areas.map((a) => [a.id, a])), [areas])
+  const goalById = useMemo(() => new Map(goals.map((g) => [g.id, g])), [goals])
+  const activeGoals = useMemo(
+    () => goals.filter((g) => g.status === 'active'),
+    [goals],
+  )
 
   const { focusTasks, otherOpenTasks, completedToday, overdueCount, dueTodayCount, inProgressCount } =
     useMemo(() => {
@@ -312,6 +327,8 @@ export function TodayPage() {
                     key={task.id}
                     task={task}
                     today={today}
+                    area={task.area_id ? (areaById.get(task.area_id) ?? null) : null}
+                    goal={task.goal_id ? (goalById.get(task.goal_id) ?? null) : null}
                     busy={updateTask.isPending && updateTask.variables?.id === task.id}
                     onStatusChange={handleStatusChange}
                     onEdit={openEditDialog}
@@ -338,6 +355,8 @@ export function TodayPage() {
                     key={task.id}
                     task={task}
                     today={today}
+                    area={task.area_id ? (areaById.get(task.area_id) ?? null) : null}
+                    goal={task.goal_id ? (goalById.get(task.goal_id) ?? null) : null}
                     busy={updateTask.isPending && updateTask.variables?.id === task.id}
                     onStatusChange={handleStatusChange}
                     onEdit={openEditDialog}
@@ -364,6 +383,8 @@ export function TodayPage() {
                     key={task.id}
                     task={task}
                     today={today}
+                    area={task.area_id ? (areaById.get(task.area_id) ?? null) : null}
+                    goal={task.goal_id ? (goalById.get(task.goal_id) ?? null) : null}
                     busy={updateTask.isPending && updateTask.variables?.id === task.id}
                     onStatusChange={handleStatusChange}
                     onEdit={openEditDialog}
@@ -379,9 +400,71 @@ export function TodayPage() {
         </>
       )}
 
+      {activeGoals.length > 0 ? (
+        <section aria-labelledby="heading-goal-aktif" className="space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
+            <h2 id="heading-goal-aktif" className="font-display text-lg font-semibold">
+              Goal aktif ({activeGoals.length})
+            </h2>
+            <Link
+              to="/goal"
+              className="inline-flex min-h-11 items-center text-xs font-semibold underline underline-offset-4"
+            >
+              Kelola semua goal
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            {activeGoals.slice(0, 4).map((goal) => {
+              const linked = tasks.filter((t) => t.goal_id === goal.id)
+              const done = linked.filter((t) => t.status === 'done').length
+              const pct = progressPercent(linked)
+              const area = goal.area_id ? (areaById.get(goal.area_id) ?? null) : null
+              return (
+                <Link
+                  key={goal.id}
+                  to={`/goal/${goal.id}`}
+                  className="block rounded-[16px] border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-4 transition-colors hover:bg-[var(--bg-subtle)]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-label inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                      {area ? (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="h-2.5 w-2.5 shrink-0 rounded-full border border-[var(--border-strong)]"
+                            style={{ backgroundColor: area.color }}
+                          />
+                          <span>{area.name}</span>
+                        </>
+                      ) : (
+                        <span>Tanpa area</span>
+                      )}
+                    </span>
+                    <span className="font-mono-label text-xs font-semibold text-[var(--text-primary)]">
+                      {pct}%
+                    </span>
+                  </div>
+                  <p className="font-display mt-1.5 text-sm font-semibold break-words">
+                    {goal.title}
+                  </p>
+                  <p className="font-mono-label mt-2 text-[11px] font-semibold text-[var(--text-secondary)]">
+                    {linked.length === 0
+                      ? 'BELUM ADA TASK'
+                      : `${done}/${linked.length} TASK SELESAI`}
+                  </p>
+                </Link>
+              )
+            })}
+          </div>
+        </section>
+      ) : null}
+
       <TaskFormDialog
         open={formOpen}
         initialTask={editingTask}
+        areas={areas}
+        goals={goals}
         submitting={createTask.isPending || updateTask.isPending}
         submitError={submitError}
         onClose={() => {
