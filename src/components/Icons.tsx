@@ -103,3 +103,30 @@ export function CloseIcon(props: IconProps) {
     </svg>
   )
 }
+
+export function SearchIcon(props: IconProps) {
+  return (
+    <svg {...baseProps} {...props}>
+      <circle cx="8.75" cy="8.75" r="5" stroke="currentColor" strokeWidth="1.75" />
+      <path
+        d="M12.5 12.5L16.5 16.5"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinecap="square"
+      />
+    </svg>
+  )
+}
+
+export function GripIcon(props: IconProps) {
+  return (
+    <svg {...baseProps} {...props}>
+      <rect x="6" y="4" width="2" height="2" fill="currentColor" />
+      <rect x="12" y="4" width="2" height="2" fill="currentColor" />
+      <rect x="6" y="9" width="2" height="2" fill="currentColor" />
+      <rect x="12" y="9" width="2" height="2" fill="currentColor" />
+      <rect x="6" y="14" width="2" height="2" fill="currentColor" />
+      <rect x="12" y="14" width="2" height="2" fill="currentColor" />
+    </svg>
+  )
+}

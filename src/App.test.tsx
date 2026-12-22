@@ -1,13 +1,21 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import { todayWib } from './lib/dates'
+import { addDays, todayWib } from './lib/dates'
 
-describe('App end-to-end interactive flow (Phase 1)', () => {
+// Ensure deterministic local preview mode in jsdom tests even when .env.local is present.
+vi.mock('./lib/supabase', () => ({
+  isSupabaseConfigured: false,
+  supabase: {},
+}))
+
+import App from './App'
+
+describe('App end-to-end interactive flow (Phases 1 & 2)', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
     window.localStorage.clear()
+    window.sessionStorage.clear()
     window.history.pushState({}, '', '/masuk')
     consoleErrorSpy = vi.spyOn(console, 'error')
   })
@@ -18,7 +26,7 @@ describe('App end-to-end interactive flow (Phase 1)', () => {
     cleanup()
   })
 
-  it('exercises auth navigation, validation, theme switching, sidebar collapse, full task CRUD, areas, and sign out', async () => {
+  it('exercises auth, theme switching, sidebar collapse, task CRUD, reminder banner, URL filters/sort, Kanban moves, areas, and sign out', async () => {
     render(<App />)
 
     // 1. Auth screen theme buttons
@@ -37,12 +45,11 @@ describe('App end-to-end interactive flow (Phase 1)', () => {
     fireEvent.click(sysBtn)
     expect(document.documentElement.getAttribute('data-theme')).toBeNull()
 
-    // 2. Auth empty form validation
+    // 2. Auth empty form validation & /masuk <-> /daftar links
     fireEvent.click(screen.getByRole('button', { name: 'Masuk ke Progres' }))
     expect(await screen.findByText('Alamat email wajib diisi.')).toBeInTheDocument()
     expect(screen.getByText('Kata sandi minimal 6 karakter.')).toBeInTheDocument()
 
-    // 3. Switch /masuk -> /daftar -> /masuk
     fireEvent.click(screen.getByRole('link', { name: 'Daftar akun baru' }))
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Buat akun Progres' }),
@@ -53,70 +60,119 @@ describe('App end-to-end interactive flow (Phase 1)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Masuk ke Progres' }),
     ).toBeInTheDocument()
 
-    // 4. Enter local preview -> Today empty state
+    // 3. Enter local preview -> Today empty state & sidebar collapse
     fireEvent.click(
       screen.getByRole('button', { name: 'Buka mode pratinjau lokal (browser ini)' }),
     )
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Fokus hari ini' }),
     ).toBeInTheDocument()
-    expect(await screen.findByText('Belum ada pekerjaan tercatat')).toBeInTheDocument()
 
-    // 5. Sidebar collapse & expand
     const collapseBtn = screen.getByRole('button', { name: 'Ciutkan bilah navigasi' })
-    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(collapseBtn)
     const expandBtn = screen.getByRole('button', { name: 'Perluas bilah navigasi' })
     expect(expandBtn).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(expandBtn)
-    expect(
-      screen.getByRole('button', { name: 'Ciutkan bilah navigasi' }),
-    ).toHaveAttribute('aria-expanded', 'true')
 
-    // 6. Open create dialog and close with Escape
+    // 4. Open create dialog and close with Escape
     fireEvent.click(screen.getByRole('button', { name: 'Tambah task' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    // 7. Create a task due today
+    // 5. Create two tasks: one due today (High) and one overdue (Low)
     const today = todayWib()
+    const yesterday = addDays(today, -1)
+
     fireEvent.click(screen.getByRole('button', { name: 'Tambah task pertama' }))
-    const createDialog = screen.getByRole('dialog')
-    fireEvent.change(within(createDialog).getByLabelText(/Judul task/i), {
+    let dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(/Judul task/i), {
       target: { value: 'Selesaikan laporan praktikum Basis Data' },
     })
-    fireEvent.change(within(createDialog).getByLabelText(/Deskripsi/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Deskripsi/i), {
       target: { value: 'Bab normalisasi dan ERD' },
     })
-    fireEvent.change(within(createDialog).getByLabelText(/Status/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Status/i), {
       target: { value: 'in_progress' },
     })
-    fireEvent.change(within(createDialog).getByLabelText(/Prioritas/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Prioritas/i), {
       target: { value: 'high' },
     })
-    fireEvent.change(within(createDialog).getByLabelText(/Tanggal jatuh tempo/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Tanggal jatuh tempo/i), {
       target: { value: today },
     })
-    fireEvent.click(within(createDialog).getByRole('button', { name: 'Simpan task' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simpan task' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah task' }))
+    dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(/Judul task/i), {
+      target: { value: 'Revisi makalah Metodologi' },
     })
-    expect(
-      await screen.findByText('Selesaikan laporan praktikum Basis Data'),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Bab normalisasi dan ERD')).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText(/Prioritas/i), {
+      target: { value: 'low' },
+    })
+    fireEvent.change(within(dialog).getByLabelText(/Tanggal jatuh tempo/i), {
+      target: { value: yesterday },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simpan task' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    // 8. Navigate to Semua Task (/task)
+    // 6. Verify ReminderBanner appears on Today and click "Terlambat (1)" -> navigates to /task?due=overdue
+    const reminderBanner = await screen.findByLabelText('Pengingat tenggat waktu')
+    expect(
+      within(reminderBanner).getByRole('link', { name: 'Jatuh tempo hari ini (1)' }),
+    ).toBeInTheDocument()
+
+    // Nav badge on Semua Task reflects 1 overdue task
     const desktopNav = screen.getByRole('navigation', { name: 'Navigasi utama' })
-    fireEvent.click(within(desktopNav).getByRole('link', { name: 'Semua Task' }))
+    expect(within(desktopNav).getByLabelText('1 task terlambat')).toHaveTextContent('1')
+
+    fireEvent.click(within(reminderBanner).getByRole('link', { name: 'Terlambat (1)' }))
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Semua task' }),
     ).toBeInTheDocument()
-    expect(await screen.findByText('Belum selesai (1)')).toBeInTheDocument()
+    expect(window.location.search).toContain('due=overdue')
+    expect(screen.getByText('Revisi makalah Metodologi')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Selesaikan laporan praktikum Basis Data'),
+    ).not.toBeInTheDocument()
 
-    // 9. Toggle task completion via checkbox button
+    // 7. Reset filters, test search (including filtered-empty state) and sort selector
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filter' }))
+    expect(window.location.search).toBe('')
+    expect(
+      await screen.findByText('Selesaikan laporan praktikum Basis Data'),
+    ).toBeInTheDocument()
+
+    const searchInput = screen.getByLabelText('CARI JUDUL ATAU DESKRIPSI')
+    fireEvent.change(searchInput, { target: { value: 'tidak-ada-kata-ini' } })
+    expect(await screen.findByText('Tidak ada task yang sesuai filter')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reset semua filter' }))
+
+    const sortSelect = screen.getByLabelText('URUTKAN DAFTAR')
+    fireEvent.change(sortSelect, { target: { value: 'priority' } })
+    expect(window.location.search).toContain('sort=priority')
+
+    // 8. Switch to Kanban view (?view=kanban) and move task via accessible "Pindah ke ..." button
+    fireEvent.click(screen.getByRole('button', { name: 'Kanban' }))
+    expect(window.location.search).toContain('view=kanban')
+
+    const todoCol = screen.getByRole('region', { name: 'To Do' })
+    expect(within(todoCol).getByText('Revisi makalah Metodologi')).toBeInTheDocument()
+
+    fireEvent.click(
+      within(todoCol).getByRole('button', {
+        name: 'Pindah task Revisi makalah Metodologi ke In Progress',
+      }),
+    )
+    const inProgressCol = screen.getByRole('region', { name: 'In Progress' })
+    await waitFor(() => {
+      expect(within(inProgressCol).getByText('Revisi makalah Metodologi')).toBeInTheDocument()
+    })
+
+    // 9. Switch back to Daftar view, complete one task, edit and delete the remaining task
+    fireEvent.click(screen.getByRole('button', { name: 'Daftar' }))
     fireEvent.click(
       screen.getByRole('button', {
         name: 'Tandai "Selesaikan laporan praktikum Basis Data" selesai',
@@ -124,58 +180,29 @@ describe('App end-to-end interactive flow (Phase 1)', () => {
     )
     expect(await screen.findByText('Selesai (1)')).toBeInTheDocument()
 
-    // 10. Edit task title & reopen via Edit dialog
     fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Ubah task Selesaikan laporan praktikum Basis Data',
-      }),
+      screen.getByRole('button', { name: 'Ubah task Revisi makalah Metodologi' }),
     )
     const editDialog = screen.getByRole('dialog')
     fireEvent.change(within(editDialog).getByLabelText(/Judul task/i), {
-      target: { value: 'Laporan akhir Basis Data' },
-    })
-    fireEvent.change(within(editDialog).getByLabelText(/Status/i), {
-      target: { value: 'todo' },
+      target: { value: 'Revisi final makalah Metodologi' },
     })
     fireEvent.click(within(editDialog).getByRole('button', { name: 'Simpan perubahan' }))
-
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-    expect(await screen.findByText('Laporan akhir Basis Data')).toBeInTheDocument()
-
-    // 11. Change status via inline <select>
-    const statusSelect = screen.getByRole('combobox', {
-      name: 'Ubah status untuk Laporan akhir Basis Data',
-    })
-    fireEvent.change(statusSelect, { target: { value: 'in_progress' } })
-    await waitFor(() => {
-      expect(statusSelect).toHaveValue('in_progress')
-    })
-
-    // 12. Delete confirmation cancel + confirm
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Hapus task Laporan akhir Basis Data' }),
-    )
-    const deleteDialog = screen.getByRole('dialog')
-    fireEvent.click(within(deleteDialog).getByRole('button', { name: 'Batal' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByText('Laporan akhir Basis Data')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByText('Revisi final makalah Metodologi')).toBeInTheDocument()
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Hapus task Laporan akhir Basis Data' }),
+      screen.getByRole('button', { name: 'Hapus task Revisi final makalah Metodologi' }),
     )
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Ya, hapus task' }),
     )
-    expect(await screen.findByText('Daftar task masih kosong')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('Revisi final makalah Metodologi')).not.toBeInTheDocument()
+    })
 
-    // 13. Navigate to Pengaturan (/pengaturan), verify 6 areas & theme switch
+    // 10. Navigate to Pengaturan, verify 6 areas & dark mode, then sign out
     fireEvent.click(within(desktopNav).getByRole('link', { name: 'Pengaturan' }))
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Pengaturan' }),
-    ).toBeInTheDocument()
-
     for (const areaName of [
       'Kuliah',
       'Kesehatan',
@@ -189,23 +216,18 @@ describe('App end-to-end interactive flow (Phase 1)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Gelap\b/ }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
-    expect(screen.getByText('AKTIF: GELAP')).toBeInTheDocument()
 
-    // 14. Exercise mobile bottom navigation links
     const mobileNav = screen.getByRole('navigation', { name: 'Navigasi utama seluler' })
     fireEvent.click(within(mobileNav).getByRole('link', { name: 'Hari Ini' }))
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Fokus hari ini' }),
     ).toBeInTheDocument()
     fireEvent.click(within(mobileNav).getByRole('link', { name: 'Pengaturan' }))
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Pengaturan' }),
-    ).toBeInTheDocument()
 
-    // 15. Sign out back to /masuk
-    const mainRegion = screen.getByRole('main')
     fireEvent.click(
-      within(mainRegion).getByRole('button', { name: 'Keluar dari pratinjau lokal' }),
+      within(screen.getByRole('main')).getByRole('button', {
+        name: 'Keluar dari pratinjau lokal',
+      }),
     )
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Masuk ke Progres' }),

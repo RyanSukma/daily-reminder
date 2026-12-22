@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { Area, Task, TaskInput } from './types'
+import type { Area, Task, TaskInput, TaskPatch } from './types'
 
 const PREVIEW_TASKS_KEY = 'progres.preview.tasks'
 const PREVIEW_AREAS_KEY = 'progres.preview.areas'
@@ -90,7 +90,7 @@ export async function createTaskRecord(input: TaskInput, isPreview: boolean): Pr
       due_date: input.due_date || null,
       area_id: input.area_id ?? null,
       goal_id: input.goal_id ?? null,
-      position: tasks.length,
+      position: Date.now(),
       completed_at: input.status === 'done' ? now : null,
       created_at: now,
       updated_at: now,
@@ -115,7 +115,7 @@ export async function createTaskRecord(input: TaskInput, isPreview: boolean): Pr
 
 export async function updateTaskRecord(
   id: string,
-  patch: Partial<TaskInput>,
+  patch: TaskPatch,
   isPreview: boolean,
 ): Promise<Task> {
   if (isPreview) {
@@ -145,6 +145,7 @@ export async function updateTaskRecord(
       ...(patch.due_date !== undefined ? { due_date: patch.due_date || null } : {}),
       ...(patch.area_id !== undefined ? { area_id: patch.area_id ?? null } : {}),
       ...(patch.goal_id !== undefined ? { goal_id: patch.goal_id ?? null } : {}),
+      ...(patch.position !== undefined ? { position: patch.position } : {}),
       completed_at: completedAt,
       updated_at: now,
     }
@@ -164,6 +165,7 @@ export async function updateTaskRecord(
   if (patch.due_date !== undefined) cleanPatch.due_date = patch.due_date || null
   if (patch.area_id !== undefined) cleanPatch.area_id = patch.area_id
   if (patch.goal_id !== undefined) cleanPatch.goal_id = patch.goal_id
+  if (patch.position !== undefined) cleanPatch.position = patch.position
 
   const { data, error } = await supabase
     .from('tasks')

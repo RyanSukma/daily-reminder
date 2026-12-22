@@ -1,28 +1,36 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { PlusIcon } from '../components/Icons'
+import { ReminderBanner } from '../components/ReminderBanner'
 import { DeleteTaskDialog } from '../components/tasks/DeleteTaskDialog'
+import { KanbanBoard } from '../components/tasks/KanbanBoard'
+import { TaskFilters } from '../components/tasks/TaskFilters'
 import { TaskFormDialog } from '../components/tasks/TaskFormDialog'
 import { TaskRow } from '../components/tasks/TaskRow'
 import { useCreateTask, useDeleteTask, useTasks, useUpdateTask } from '../hooks/useTasks'
 import { todayWib } from '../lib/dates'
-import type { Task, TaskInput, TaskPriority, TaskStatus } from '../lib/types'
-
-const STATUS_WEIGHT: Record<TaskStatus, number> = {
-  in_progress: 0,
-  todo: 1,
-  done: 2,
-}
-
-const PRIORITY_WEIGHT: Record<TaskPriority, number> = {
-  high: 0,
-  medium: 1,
-  low: 2,
-}
+import {
+  DEFAULT_TASK_FILTERS,
+  filterTasks,
+  hasActiveFilters,
+  parseTaskFilters,
+  serializeTaskFilters,
+  sortTasks,
+  type TaskFilterState,
+} from '../lib/filters'
+import {
+  STATUS_LABEL,
+  type Task,
+  type TaskInput,
+  type TaskPatch,
+  type TaskStatus,
+} from '../lib/types'
 
 const EMPTY_TASKS: Task[] = []
 
 export function TasksPage() {
   const today = todayWib()
+  const [searchParams, setSearchParams] = useSearchParams()
   const tasksQuery = useTasks()
   const createTask = useCreateTask()
   const updateTask = useUpdateTask()
@@ -34,37 +42,42 @@ export function TasksPage() {
   const [inlineError, setInlineError] = useState<string | null>(null)
 
   const tasks = tasksQuery.data ?? EMPTY_TASKS
+  const filters = useMemo(() => parseTaskFilters(searchParams), [searchParams])
+  const filtersActive = hasActiveFilters(filters)
+
+  const filteredTasks = useMemo(
+    () => filterTasks(tasks, filters, today),
+    [tasks, filters, today],
+  )
+
+  const sortedFilteredTasks = useMemo(
+    () => sortTasks(filteredTasks, filters.sort),
+    [filteredTasks, filters.sort],
+  )
 
   const { openTasks, doneTasks } = useMemo(() => {
     const active: Task[] = []
     const completed: Task[] = []
-
-    for (const task of tasks) {
+    for (const task of sortedFilteredTasks) {
       if (task.status === 'done') completed.push(task)
       else active.push(task)
     }
-
-    active.sort((a, b) => {
-      if (STATUS_WEIGHT[a.status] !== STATUS_WEIGHT[b.status]) {
-        return STATUS_WEIGHT[a.status] - STATUS_WEIGHT[b.status]
-      }
-      if (a.due_date && b.due_date && a.due_date !== b.due_date) {
-        return a.due_date.localeCompare(b.due_date)
-      }
-      if (a.due_date && !b.due_date) return -1
-      if (!a.due_date && b.due_date) return 1
-      if (PRIORITY_WEIGHT[a.priority] !== PRIORITY_WEIGHT[b.priority]) {
-        return PRIORITY_WEIGHT[a.priority] - PRIORITY_WEIGHT[b.priority]
-      }
-      return b.created_at.localeCompare(a.created_at)
-    })
-
-    completed.sort((a, b) =>
-      (b.completed_at ?? b.updated_at).localeCompare(a.completed_at ?? a.updated_at),
-    )
-
     return { openTasks: active, doneTasks: completed }
-  }, [tasks])
+  }, [sortedFilteredTasks])
+
+  const updateFilters = (patch: Partial<TaskFilterState>) => {
+    const next: TaskFilterState = { ...filters, ...patch }
+    setSearchParams(serializeTaskFilters(next), { replace: true })
+  }
+
+  const resetFilters = () => {
+    const next: TaskFilterState = {
+      ...DEFAULT_TASK_FILTERS,
+      view: filters.view,
+      sort: filters.sort,
+    }
+    setSearchParams(serializeTaskFilters(next), { replace: true })
+  }
 
   const openCreateDialog = () => {
     createTask.reset()
@@ -91,16 +104,20 @@ export function TasksPage() {
     setEditingTask(null)
   }
 
-  const handleStatusChange = (task: Task, nextStatus: TaskStatus) => {
+  const handlePatchTask = (task: Task, patch: TaskPatch) => {
     setInlineError(null)
     updateTask.mutate(
-      { id: task.id, patch: { status: nextStatus } },
+      { id: task.id, patch },
       {
         onError: (err) => {
-          setInlineError(err instanceof Error ? err.message : 'Gagal memperbarui status task.')
+          setInlineError(err instanceof Error ? err.message : 'Gagal memperbarui task.')
         },
       },
     )
+  }
+
+  const handleStatusChange = (task: Task, nextStatus: TaskStatus) => {
+    handlePatchTask(task, { status: nextStatus })
   }
 
   const handleConfirmDelete = async (task: Task) => {
@@ -115,9 +132,10 @@ export function TasksPage() {
       : null
 
   const deleteError = deleteTask.error instanceof Error ? deleteTask.error.message : null
+  const busyTaskId = updateTask.isPending ? (updateTask.variables?.id ?? null) : null
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       <header className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono-label text-xs font-semibold text-[var(--text-secondary)]">
@@ -127,7 +145,8 @@ export function TasksPage() {
             Semua task
           </h1>
           <p className="font-editorial mt-2 max-w-xl text-base leading-relaxed text-[var(--text-secondary)]">
-            Kelola seluruh daftar pekerjaan, perbarui status pengerjaan, atau tandai selesai.
+            Saring berdasarkan tenggat dan prioritas, atau beralih antara tampilan Daftar dan papan
+            Kanban.
           </p>
         </div>
 
@@ -141,6 +160,10 @@ export function TasksPage() {
         </button>
       </header>
 
+      {!tasksQuery.isLoading && !tasksQuery.isError ? (
+        <ReminderBanner tasks={tasks} today={today} />
+      ) : null}
+
       {inlineError ? (
         <div
           role="alert"
@@ -148,6 +171,16 @@ export function TasksPage() {
         >
           {inlineError}
         </div>
+      ) : null}
+
+      {!tasksQuery.isLoading && !tasksQuery.isError && (tasks.length > 0 || filtersActive) ? (
+        <TaskFilters
+          filters={filters}
+          totalCount={tasks.length}
+          filteredCount={filteredTasks.length}
+          onChange={updateFilters}
+          onReset={resetFilters}
+        />
       ) : null}
 
       {tasksQuery.isLoading ? (
@@ -196,6 +229,62 @@ export function TasksPage() {
             <span>Tambah task pertama</span>
           </button>
         </section>
+      ) : filteredTasks.length === 0 ? (
+        <section
+          aria-label="Hasil pencarian kosong"
+          className="rounded-[16px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-6 sm:p-8"
+        >
+          <h2 className="font-display text-lg font-semibold">
+            Tidak ada task yang sesuai filter
+          </h2>
+          <p className="font-editorial mt-1.5 max-w-xl text-sm leading-relaxed text-[var(--text-secondary)]">
+            Ubah kata kunci pencarian atau hapus salah satu saringan status, prioritas, dan jatuh
+            tempo untuk melihat kembali daftar task kamu.
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)] active:translate-y-px"
+          >
+            Reset semua filter
+          </button>
+        </section>
+      ) : filters.view === 'kanban' ? (
+        <KanbanBoard
+          tasks={filteredTasks}
+          today={today}
+          busyTaskId={busyTaskId}
+          onMoveTask={handlePatchTask}
+          onEdit={openEditDialog}
+          onDelete={(target) => {
+            deleteTask.reset()
+            setDeletingTask(target)
+          }}
+        />
+      ) : filters.status !== 'all' ? (
+        <section aria-labelledby="heading-task-tersaring">
+          <div className="border-b border-[var(--border-strong)] pb-2.5">
+            <h2 id="heading-task-tersaring" className="font-display text-lg font-semibold">
+              Status {STATUS_LABEL[filters.status]} ({sortedFilteredTasks.length})
+            </h2>
+          </div>
+          <ul>
+            {sortedFilteredTasks.map((task) => (
+              <TaskRow
+                key={task.id}
+                task={task}
+                today={today}
+                busy={busyTaskId === task.id}
+                onStatusChange={handleStatusChange}
+                onEdit={openEditDialog}
+                onDelete={(target) => {
+                  deleteTask.reset()
+                  setDeletingTask(target)
+                }}
+              />
+            ))}
+          </ul>
+        </section>
       ) : (
         <div className="space-y-10">
           <section aria-labelledby="heading-task-aktif">
@@ -207,7 +296,7 @@ export function TasksPage() {
 
             {openTasks.length === 0 ? (
               <p className="font-editorial py-6 text-sm text-[var(--text-secondary)]">
-                Semua task yang tercatat sudah selesai dikerjakan.
+                Semua task yang sesuai filter sudah selesai dikerjakan.
               </p>
             ) : (
               <ul>
@@ -216,7 +305,7 @@ export function TasksPage() {
                     key={task.id}
                     task={task}
                     today={today}
-                    busy={updateTask.isPending && updateTask.variables?.id === task.id}
+                    busy={busyTaskId === task.id}
                     onStatusChange={handleStatusChange}
                     onEdit={openEditDialog}
                     onDelete={(target) => {
@@ -242,7 +331,7 @@ export function TasksPage() {
                     key={task.id}
                     task={task}
                     today={today}
-                    busy={updateTask.isPending && updateTask.variables?.id === task.id}
+                    busy={busyTaskId === task.id}
                     onStatusChange={handleStatusChange}
                     onEdit={openEditDialog}
                     onDelete={(target) => {

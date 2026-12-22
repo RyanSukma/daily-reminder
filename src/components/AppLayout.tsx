@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../hooks/useAuth'
+import { useTasks } from '../hooks/useTasks'
 import { formatDate, todayWib } from '../lib/dates'
+import { getDeadlineReminders } from '../lib/filters'
 import {
   SettingsSlidersIcon,
   SidebarToggleIcon,
@@ -11,35 +13,20 @@ import {
 
 const SIDEBAR_STORAGE_KEY = 'progres.sidebar.collapsed'
 
+interface NavBadge {
+  count: number
+  urgent: boolean
+  ariaLabel: string
+}
+
 interface NavItem {
   to: string
   label: string
   group: 'workspace' | 'system'
   icon: (props: { className?: string }) => ReactNode
   end?: boolean
+  badge?: NavBadge | null
 }
-
-const NAV_ITEMS: NavItem[] = [
-  {
-    to: '/',
-    label: 'Hari Ini',
-    group: 'workspace',
-    icon: (props) => <TodayIcon {...props} />,
-    end: true,
-  },
-  {
-    to: '/task',
-    label: 'Semua Task',
-    group: 'workspace',
-    icon: (props) => <TaskLedgerIcon {...props} />,
-  },
-  {
-    to: '/pengaturan',
-    label: 'Pengaturan',
-    group: 'system',
-    icon: (props) => <SettingsSlidersIcon {...props} />,
-  },
-]
 
 const PAGE_TITLES: Record<string, string> = {
   '/': 'Hari Ini · Progres',
@@ -49,6 +36,7 @@ const PAGE_TITLES: Record<string, string> = {
 
 export function AppLayout() {
   const { isPreview, userEmail, signOut } = useAuth()
+  const tasksQuery = useTasks()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
@@ -67,9 +55,54 @@ export function AppLayout() {
     })
   }
 
-  const today = formatDate(todayWib())
-  const workspaceItems = NAV_ITEMS.filter((item) => item.group === 'workspace')
-  const systemItems = NAV_ITEMS.filter((item) => item.group === 'system')
+  const todayIso = todayWib()
+  const today = formatDate(todayIso)
+
+  const taskBadge = useMemo<NavBadge | null>(() => {
+    const list = tasksQuery.data ?? []
+    const reminders = getDeadlineReminders(list, todayIso)
+    if (reminders.overdue.length > 0) {
+      return {
+        count: reminders.overdue.length,
+        urgent: true,
+        ariaLabel: `${reminders.overdue.length} task terlambat`,
+      }
+    }
+    if (reminders.dueToday.length > 0) {
+      return {
+        count: reminders.dueToday.length,
+        urgent: false,
+        ariaLabel: `${reminders.dueToday.length} task jatuh tempo hari ini`,
+      }
+    }
+    return null
+  }, [tasksQuery.data, todayIso])
+
+  const navItems: NavItem[] = [
+    {
+      to: '/',
+      label: 'Hari Ini',
+      group: 'workspace',
+      icon: (props) => <TodayIcon {...props} />,
+      end: true,
+    },
+    {
+      to: '/task',
+      label: 'Semua Task',
+      group: 'workspace',
+      icon: (props) => <TaskLedgerIcon {...props} />,
+      badge: taskBadge,
+    },
+    {
+      to: '/pengaturan',
+      label: 'Pengaturan',
+      group: 'system',
+      icon: (props) => <SettingsSlidersIcon {...props} />,
+    },
+  ]
+
+  const workspaceItems = navItems.filter((item) => item.group === 'workspace')
+  const systemItems = navItems.filter((item) => item.group === 'system')
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)] md:flex">
@@ -199,12 +232,12 @@ export function AppLayout() {
         <main
           id="konten-utama"
           tabIndex={-1}
-          className="mx-auto w-full max-w-4xl flex-1 px-4 pt-6 pb-28 sm:px-8 sm:pt-8 md:pb-12"
+          className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-28 sm:px-8 sm:pt-8 md:pb-12"
         >
           <Outlet />
         </main>
 
-        <footer className="mx-auto hidden w-full max-w-4xl border-t border-[var(--border-subtle)] px-8 py-4 text-xs text-[var(--text-secondary)] md:flex md:items-center md:justify-between">
+        <footer className="mx-auto hidden w-full max-w-5xl border-t border-[var(--border-subtle)] px-8 py-4 text-xs text-[var(--text-secondary)] md:flex md:items-center md:justify-between">
           <span className="font-mono-label">Zona waktu kalender: Asia/Jakarta (WIB)</span>
           <span>
             {isPreview ? 'Mode penyimpanan: Pratinjau browser lokal' : 'Mode penyimpanan: Supabase'}
@@ -216,13 +249,13 @@ export function AppLayout() {
           className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-overlay)] md:hidden"
         >
           <ul className="mx-auto grid max-w-md grid-cols-3 gap-2">
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <li key={item.to}>
                 <NavLink
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `flex min-h-12 flex-col items-center justify-center gap-1 rounded-[8px] px-2 py-1.5 text-xs transition-colors active:translate-y-px ${
+                    `relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-[8px] px-2 py-1.5 text-xs transition-colors active:translate-y-px ${
                       isActive
                         ? 'bg-[var(--bg-focal)] font-semibold text-[var(--text-focal)]'
                         : 'border border-transparent font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
@@ -234,7 +267,23 @@ export function AppLayout() {
                       <span className={isActive ? 'text-[var(--color-primary)]' : ''}>
                         {item.icon({})}
                       </span>
-                      <span>{item.label}</span>
+                      <span className="flex items-center gap-1">
+                        <span>{item.label}</span>
+                        {item.badge ? (
+                          <span
+                            aria-label={item.badge.ariaLabel}
+                            className={`font-mono-label inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold ${
+                              item.badge.urgent
+                                ? 'bg-[var(--color-primary)] text-[var(--color-primary-ink)]'
+                                : isActive
+                                  ? 'bg-white/20 text-[var(--text-focal)]'
+                                  : 'bg-[var(--bg-focal)] text-[var(--text-focal)]'
+                            }`}
+                          >
+                            {item.badge.count}
+                          </span>
+                        ) : null}
+                      </span>
                     </>
                   )}
                 </NavLink>
@@ -248,14 +297,16 @@ export function AppLayout() {
 }
 
 function SidebarLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+  const collapsedLabel = item.badge ? `${item.label} (${item.badge.ariaLabel})` : item.label
+
   return (
     <NavLink
       to={item.to}
       end={item.end}
-      aria-label={collapsed ? item.label : undefined}
-      title={collapsed ? item.label : undefined}
+      aria-label={collapsed ? collapsedLabel : undefined}
+      title={collapsed ? collapsedLabel : undefined}
       className={({ isActive }) =>
-        `flex min-h-11 items-center rounded-[8px] border px-3 py-2 text-sm transition-colors active:translate-y-px ${
+        `relative flex min-h-11 items-center rounded-[8px] border px-3 py-2 text-sm transition-colors active:translate-y-px ${
           collapsed ? 'justify-center' : 'gap-3'
         } ${
           isActive
@@ -270,11 +321,32 @@ function SidebarLink({ item, collapsed }: { item: NavItem; collapsed: boolean })
             {item.icon({})}
           </span>
           {!collapsed ? <span className="truncate">{item.label}</span> : null}
-          {!collapsed && isActive ? (
+          {!collapsed && item.badge ? (
+            <span
+              aria-label={item.badge.ariaLabel}
+              className={`font-mono-label ml-auto inline-flex min-w-6 shrink-0 items-center justify-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                item.badge.urgent
+                  ? 'bg-[var(--color-primary)] text-[var(--color-primary-ink)]'
+                  : isActive
+                    ? 'bg-white/20 text-[var(--text-focal)]'
+                    : 'bg-[var(--bg-focal)] text-[var(--text-focal)]'
+              }`}
+            >
+              {item.badge.count}
+            </span>
+          ) : !collapsed && isActive ? (
             <span
               aria-hidden="true"
               className="ml-auto h-2 w-2 shrink-0 rounded-full bg-[var(--color-primary)]"
             />
+          ) : null}
+          {collapsed && item.badge ? (
+            <span
+              aria-hidden="true"
+              className="font-mono-label absolute top-1 right-1 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--color-primary)] px-1 text-[10px] leading-tight font-semibold text-[var(--color-primary-ink)]"
+            >
+              {item.badge.count}
+            </span>
           ) : null}
         </>
       )}

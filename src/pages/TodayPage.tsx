@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { PlusIcon } from '../components/Icons'
+import { ReminderBanner } from '../components/ReminderBanner'
 import { DeleteTaskDialog } from '../components/tasks/DeleteTaskDialog'
 import { TaskFormDialog } from '../components/tasks/TaskFormDialog'
 import { TaskRow } from '../components/tasks/TaskRow'
@@ -146,6 +147,10 @@ export function TodayPage() {
           ini.
         </p>
       </header>
+
+      {!tasksQuery.isLoading && !tasksQuery.isError ? (
+        <ReminderBanner tasks={tasks} today={today} />
+      ) : null}
 
       <section
         aria-label="Ringkasan beban kerja hari ini"

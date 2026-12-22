@@ -45,6 +45,10 @@ export interface Task {
 export type TaskInput = Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'due_date'> &
   Partial<Pick<Task, 'area_id' | 'goal_id'>>
 
+export type TaskPatch = Partial<TaskInput> & {
+  position?: number
+}
+
 export interface WeeklyReview {
   id: string
   user_id: string
