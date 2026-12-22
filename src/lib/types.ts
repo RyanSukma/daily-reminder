@@ -92,6 +92,17 @@ export type MonthlyReviewInput = Pick<
   'month' | 'achievements' | 'shortcomings' | 'next_focus'
 >
 
+export interface UserSettings {
+  user_id: string
+  email_reminder: boolean
+  timezone: string
+  last_reminder_sent_on: DateString | null
+  created_at: string
+  updated_at: string
+}
+
+export type UserSettingsPatch = Partial<Pick<UserSettings, 'email_reminder' | 'timezone'>>
+
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   todo: 'To Do',
   in_progress: 'In Progress',

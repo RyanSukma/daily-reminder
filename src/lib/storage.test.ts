@@ -10,12 +10,14 @@ import {
   fetchGoals,
   fetchMonthlyReviews,
   fetchTasks,
+  fetchUserSettings,
   fetchWeeklyReviews,
   reorderAreasRecords,
   updateAreaRecord,
   updateGoalRecord,
   updateTaskRecord,
   upsertMonthlyReviewRecord,
+  upsertUserSettingsRecord,
   upsertWeeklyReviewRecord,
 } from './storage'
 
@@ -152,5 +154,15 @@ describe('local preview storage', () => {
     const monthly = await fetchMonthlyReviews(true)
     expect(monthly).toHaveLength(1)
     expect(monthly[0].achievements).toBe('Lulus praktikum')
+  })
+
+  it('reads default user_settings and persists email_reminder toggle', async () => {
+    const initial = await fetchUserSettings(null, true)
+    expect(initial.email_reminder).toBe(true)
+    expect(initial.timezone).toBe('Asia/Jakarta')
+
+    const toggled = await upsertUserSettingsRecord({ email_reminder: false }, null, true)
+    expect(toggled.email_reminder).toBe(false)
+    expect((await fetchUserSettings(null, true)).email_reminder).toBe(false)
   })
 })

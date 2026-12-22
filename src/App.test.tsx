@@ -10,7 +10,7 @@ vi.mock('./lib/supabase', () => ({
 
 import App from './App'
 
-describe('App end-to-end interactive flow (Phases 1 to 4)', () => {
+describe('App end-to-end interactive flow (Phases 1 to 5)', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
@@ -334,6 +334,20 @@ describe('App end-to-end interactive flow (Phases 1 to 4)', () => {
     )
     await waitFor(() => {
       expect(screen.queryByText('Organisasi Kampus')).not.toBeInTheDocument()
+    })
+
+    // Phase 5: Toggle daily email reminder switch on SettingsPage
+    const reminderSwitch = await screen.findByRole('switch', {
+      name: 'Kirim email pengingat setiap pagi pukul 07.00 WIB',
+    })
+    expect(reminderSwitch).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(reminderSwitch)
+    await waitFor(() => {
+      expect(reminderSwitch).toHaveAttribute('aria-checked', 'false')
+    })
+    fireEvent.click(reminderSwitch)
+    await waitFor(() => {
+      expect(reminderSwitch).toHaveAttribute('aria-checked', 'true')
     })
 
     fireEvent.click(screen.getByRole('button', { name: /^Gelap\b/ }))

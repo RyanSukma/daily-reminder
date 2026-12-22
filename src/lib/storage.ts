@@ -11,6 +11,8 @@ import type {
   Task,
   TaskInput,
   TaskPatch,
+  UserSettings,
+  UserSettingsPatch,
   WeeklyReview,
   WeeklyReviewInput,
 } from './types'
@@ -20,6 +22,7 @@ const PREVIEW_AREAS_KEY = 'progres.preview.areas'
 const PREVIEW_GOALS_KEY = 'progres.preview.goals'
 const PREVIEW_WEEKLY_REVIEWS_KEY = 'progres.preview.weekly_reviews'
 const PREVIEW_MONTHLY_REVIEWS_KEY = 'progres.preview.monthly_reviews'
+const PREVIEW_USER_SETTINGS_KEY = 'progres.preview.user_settings'
 const PREVIEW_AREAS_INITIALIZED_KEY = 'progres.preview.areas.initialized'
 export const PREVIEW_USER_ID = 'local-preview-user'
 
@@ -569,4 +572,122 @@ export async function upsertMonthlyReviewRecord(
     .single()
   if (error) throw new Error(error.message)
   return data as MonthlyReview
+}
+
+function defaultUserSettings(userId: string): UserSettings {
+  const now = new Date().toISOString()
+  return {
+    user_id: userId,
+    email_reminder: true,
+    timezone: 'Asia/Jakarta',
+    last_reminder_sent_on: null,
+    created_at: now,
+    updated_at: now,
+  }
+}
+
+function formatSettingsTableError(message: string): string {
+  const lower = message.toLowerCase()
+  if (lower.includes('user_settings') && (lower.includes('does not exist') || lower.includes('could not find'))) {
+    return 'Tabel user_settings belum dibuat di Supabase. Jalankan file supabase/migrations/0002_reminders.sql di SQL Editor.'
+  }
+  return message
+}
+
+export async function fetchUserSettings(
+  userId: string | null,
+  isPreview: boolean,
+): Promise<UserSettings> {
+  if (isPreview) {
+    const raw = window.localStorage.getItem(PREVIEW_USER_SETTINGS_KEY)
+    if (raw) {
+      try {
+        return JSON.parse(raw) as UserSettings
+      } catch {
+        // Re-create default settings when local preview JSON is invalid.
+      }
+    }
+    const seeded = defaultUserSettings(PREVIEW_USER_ID)
+    window.localStorage.setItem(PREVIEW_USER_SETTINGS_KEY, JSON.stringify(seeded))
+    return seeded
+  }
+
+  if (!userId) return defaultUserSettings('anon')
+  const { data, error } = await supabase
+    .from('user_settings')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  if (error) throw new Error(formatSettingsTableError(error.message))
+  if (!data) return defaultUserSettings(userId)
+  return data as UserSettings
+}
+
+export async function upsertUserSettingsRecord(
+  patch: UserSettingsPatch,
+  userId: string | null,
+  isPreview: boolean,
+): Promise<UserSettings> {
+  if (isPreview) {
+    const current = await fetchUserSettings(PREVIEW_USER_ID, true)
+    const updated: UserSettings = {
+      ...current,
+      ...(patch.email_reminder !== undefined ? { email_reminder: patch.email_reminder } : {}),
+      ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
+      updated_at: new Date().toISOString(),
+    }
+    window.localStorage.setItem(PREVIEW_USER_SETTINGS_KEY, JSON.stringify(updated))
+    return updated
+  }
+
+  if (!userId) throw new Error('Sesi pengguna tidak ditemukan.')
+  const { data, error } = await supabase
+    .from('user_settings')
+    .upsert(
+      {
+        user_id: userId,
+        ...(patch.email_reminder !== undefined ? { email_reminder: patch.email_reminder } : {}),
+        ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
+      },
+      { onConflict: 'user_id' },
+    )
+    .select('*')
+    .single()
+
+  if (error) throw new Error(formatSettingsTableError(error.message))
+  return data as UserSettings
+}
+
+export interface TestReminderResult {
+  recipient: string
+  totalTasksInDigest: number
+}
+
+export async function invokeTestReminderEmail(isPreview: boolean): Promise<TestReminderResult> {
+  if (isPreview) {
+    throw new Error(
+      'Pengiriman email uji membutuhkan koneksi akun Supabase Cloud dan Edge Function daily-reminder.',
+    )
+  }
+
+  const { data, error } = await supabase.functions.invoke('daily-reminder', {
+    body: { testSelf: true },
+  })
+
+  if (error) {
+    throw new Error(
+      `Gagal memanggil Edge Function daily-reminder (${error.message}). Pastikan fungsi sudah di-deploy dan secret RESEND_API_KEY sudah diisi.`,
+    )
+  }
+
+  const payload = data as { error?: string; recipient?: string; totalTasksInDigest?: number } | null
+  if (payload?.error) {
+    throw new Error(payload.error)
+  }
+
+  return {
+    recipient: payload?.recipient ?? 'email akun kamu',
+    totalTasksInDigest: payload?.totalTasksInDigest ?? 0,
+  }
 }
