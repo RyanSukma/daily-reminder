@@ -689,8 +689,23 @@ export async function invokeTestReminderEmail(isPreview: boolean): Promise<TestR
   })
 
   if (error) {
+    let serverMessage: string | null = null
+    const context = (error as { context?: Response }).context
+    if (context && typeof context.json === 'function') {
+      try {
+        const errPayload = (await context.json()) as { error?: string } | null
+        if (errPayload?.error) {
+          serverMessage = errPayload.error
+        }
+      } catch {
+        // Ignore JSON parse errors on non-JSON gateway responses.
+      }
+    }
+    if (serverMessage) {
+      throw new Error(serverMessage)
+    }
     throw new Error(
-      `Gagal memanggil Edge Function daily-reminder (${error.message}). Pastikan fungsi sudah di-deploy dan secret RESEND_API_KEY sudah diisi.`,
+      `Gagal memanggil Edge Function daily-reminder (${error.message}). Pastikan fungsi daily-reminder sudah di-deploy di Supabase dan opsi Verify JWT dimatikan.`,
     )
   }
 

@@ -6,7 +6,7 @@
 // - CRON_SECRET         : string acak rahasia yang cocok dengan header `x-cron-secret` dari pg_cron
 // (SUPABASE_URL, SUPABASE_ANON_KEY, dan SUPABASE_SERVICE_ROLE_KEY otomatis disediakan Supabase)
 
-import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2'
 
 interface TaskRow {
   id: string
@@ -44,6 +44,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
     'authorization, x-client-info, apikey, content-type, x-cron-secret',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
 function escapeHtml(input: string): string {
@@ -282,7 +283,6 @@ Deno.serve(async (req: Request) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
   const resendApiKey = Deno.env.get('RESEND_API_KEY')
   const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') ?? 'Progres <onboarding@resend.dev>'
   const appUrl = Deno.env.get('APP_URL') ?? 'http://localhost:5173'
@@ -312,17 +312,15 @@ Deno.serve(async (req: Request) => {
   // Mode 1: Uji coba mandiri oleh pengguna yang sedang login dari halaman Pengaturan.
   if (!isCronCall) {
     const authHeader = req.headers.get('Authorization')
-    if (!authHeader || !anonKey) {
+    const accessToken = authHeader?.replace(/^Bearer\s+/i, '').trim()
+    if (!accessToken) {
       return Response.json(
-        { error: 'Tidak memiliki izin akses.' },
+        { error: 'Tidak memiliki izin akses (token sesi tidak ditemukan).' },
         { status: 401, headers: CORS_HEADERS },
       )
     }
 
-    const userClient = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-    })
-    const { data: authData, error: authErr } = await userClient.auth.getUser()
+    const { data: authData, error: authErr } = await admin.auth.getUser(accessToken)
     if (authErr || !authData.user?.email) {
       return Response.json(
         { error: 'Sesi pengguna tidak valid atau email tidak tersedia.' },
