@@ -7,6 +7,7 @@ import { ThemeProvider } from './lib/theme'
 import { AuthPage } from './pages/AuthPage'
 import { GoalDetailPage } from './pages/GoalDetailPage'
 import { GoalsPage } from './pages/GoalsPage'
+import { ReviewPage } from './pages/ReviewPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TasksPage } from './pages/TasksPage'
 import { TodayPage } from './pages/TodayPage'
@@ -54,6 +55,7 @@ export default function App() {
                 <Route path="task" element={<TasksPage />} />
                 <Route path="goal" element={<GoalsPage />} />
                 <Route path="goal/:goalId" element={<GoalDetailPage />} />
+                <Route path="review" element={<ReviewPage />} />
                 <Route path="pengaturan" element={<SettingsPage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

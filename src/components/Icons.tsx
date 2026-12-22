@@ -144,3 +144,17 @@ export function GoalFlagIcon(props: IconProps) {
     </svg>
   )
 }
+
+export function ReviewJournalIcon(props: IconProps) {
+  return (
+    <svg {...baseProps} {...props}>
+      <rect x="3.5" y="3" width="13" height="14" stroke="currentColor" strokeWidth="1.75" />
+      <path
+        d="M7 7H13M7 10.25H13M7 13.5H10.5"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="square"
+      />
+    </svg>
+  )
+}

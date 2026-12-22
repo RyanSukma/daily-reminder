@@ -6,14 +6,20 @@ import type {
   Goal,
   GoalInput,
   GoalPatch,
+  MonthlyReview,
+  MonthlyReviewInput,
   Task,
   TaskInput,
   TaskPatch,
+  WeeklyReview,
+  WeeklyReviewInput,
 } from './types'
 
 const PREVIEW_TASKS_KEY = 'progres.preview.tasks'
 const PREVIEW_AREAS_KEY = 'progres.preview.areas'
 const PREVIEW_GOALS_KEY = 'progres.preview.goals'
+const PREVIEW_WEEKLY_REVIEWS_KEY = 'progres.preview.weekly_reviews'
+const PREVIEW_MONTHLY_REVIEWS_KEY = 'progres.preview.monthly_reviews'
 const PREVIEW_AREAS_INITIALIZED_KEY = 'progres.preview.areas.initialized'
 export const PREVIEW_USER_ID = 'local-preview-user'
 
@@ -432,4 +438,135 @@ export async function deleteTaskRecord(id: string, isPreview: boolean): Promise<
   }
   const { error } = await supabase.from('tasks').delete().eq('id', id)
   if (error) throw new Error(error.message)
+}
+
+function cleanText(val: string | null | undefined): string | null {
+  if (!val) return null
+  const trimmed = val.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+export async function fetchWeeklyReviews(isPreview: boolean): Promise<WeeklyReview[]> {
+  if (isPreview) {
+    return readJsonList<WeeklyReview>(PREVIEW_WEEKLY_REVIEWS_KEY).sort((a, b) =>
+      b.week_start.localeCompare(a.week_start),
+    )
+  }
+  const { data, error } = await supabase
+    .from('weekly_reviews')
+    .select('*')
+    .order('week_start', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as WeeklyReview[]
+}
+
+export async function upsertWeeklyReviewRecord(
+  input: WeeklyReviewInput,
+  userId: string | null,
+  isPreview: boolean,
+): Promise<WeeklyReview> {
+  const payload = {
+    week_start: input.week_start,
+    progress: cleanText(input.progress),
+    regress: cleanText(input.regress),
+    next_plan: cleanText(input.next_plan),
+    score: input.score,
+  }
+
+  if (isPreview) {
+    const now = new Date().toISOString()
+    const list = readJsonList<WeeklyReview>(PREVIEW_WEEKLY_REVIEWS_KEY)
+    const idx = list.findIndex((r) => r.week_start === input.week_start)
+    if (idx !== -1) {
+      const updated: WeeklyReview = {
+        ...list[idx],
+        ...payload,
+        updated_at: now,
+      }
+      const copy = [...list]
+      copy[idx] = updated
+      writeJsonList(PREVIEW_WEEKLY_REVIEWS_KEY, copy)
+      return updated
+    }
+    const created: WeeklyReview = {
+      id: crypto.randomUUID(),
+      user_id: PREVIEW_USER_ID,
+      ...payload,
+      created_at: now,
+      updated_at: now,
+    }
+    writeJsonList(PREVIEW_WEEKLY_REVIEWS_KEY, [created, ...list])
+    return created
+  }
+
+  if (!userId) throw new Error('Sesi pengguna tidak ditemukan.')
+  const { data, error } = await supabase
+    .from('weekly_reviews')
+    .upsert({ user_id: userId, ...payload }, { onConflict: 'user_id,week_start' })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as WeeklyReview
+}
+
+export async function fetchMonthlyReviews(isPreview: boolean): Promise<MonthlyReview[]> {
+  if (isPreview) {
+    return readJsonList<MonthlyReview>(PREVIEW_MONTHLY_REVIEWS_KEY).sort((a, b) =>
+      b.month.localeCompare(a.month),
+    )
+  }
+  const { data, error } = await supabase
+    .from('monthly_reviews')
+    .select('*')
+    .order('month', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as MonthlyReview[]
+}
+
+export async function upsertMonthlyReviewRecord(
+  input: MonthlyReviewInput,
+  userId: string | null,
+  isPreview: boolean,
+): Promise<MonthlyReview> {
+  const payload = {
+    month: input.month,
+    achievements: cleanText(input.achievements),
+    shortcomings: cleanText(input.shortcomings),
+    next_focus: cleanText(input.next_focus),
+  }
+
+  if (isPreview) {
+    const now = new Date().toISOString()
+    const list = readJsonList<MonthlyReview>(PREVIEW_MONTHLY_REVIEWS_KEY)
+    const idx = list.findIndex((r) => r.month === input.month)
+    if (idx !== -1) {
+      const updated: MonthlyReview = {
+        ...list[idx],
+        ...payload,
+        updated_at: now,
+      }
+      const copy = [...list]
+      copy[idx] = updated
+      writeJsonList(PREVIEW_MONTHLY_REVIEWS_KEY, copy)
+      return updated
+    }
+    const created: MonthlyReview = {
+      id: crypto.randomUUID(),
+      user_id: PREVIEW_USER_ID,
+      ...payload,
+      created_at: now,
+      updated_at: now,
+    }
+    writeJsonList(PREVIEW_MONTHLY_REVIEWS_KEY, [created, ...list])
+    return created
+  }
+
+  if (!userId) throw new Error('Sesi pengguna tidak ditemukan.')
+  const { data, error } = await supabase
+    .from('monthly_reviews')
+    .upsert({ user_id: userId, ...payload }, { onConflict: 'user_id,month' })
+    .select('*')
+    .single()
+  if (error) throw new Error(error.message)
+  return data as MonthlyReview
 }

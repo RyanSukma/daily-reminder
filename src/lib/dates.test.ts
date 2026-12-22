@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   addDays,
+  addMonths,
   diffDays,
   dueLabel,
   endOfMonth,
   endOfWeek,
+  formatMonthYear,
+  formatWeekRange,
+  isoDayOfWeek,
   startOfMonth,
   startOfWeek,
   toWibDate,
+  weeksOfMonth,
 } from './dates'
 
 describe('toWibDate', () => {
@@ -57,5 +62,27 @@ describe('dueLabel', () => {
 
   it('computes day differences', () => {
     expect(diffDays('2027-01-01', '2026-12-31')).toBe(1)
+  })
+})
+
+describe('review period helpers', () => {
+  it('shifts months and lists all Mondays inside a month', () => {
+    expect(addMonths('2026-12-22', -1)).toBe('2026-11-01')
+    expect(addMonths('2026-12-01', 1)).toBe('2027-01-01')
+    expect(weeksOfMonth('2026-12-01')).toEqual([
+      '2026-12-07',
+      '2026-12-14',
+      '2026-12-21',
+      '2026-12-28',
+    ])
+    expect(weeksOfMonth('2026-11-01')).toHaveLength(5)
+  })
+
+  it('formats week ranges and ISO weekday numbers cleanly', () => {
+    expect(isoDayOfWeek('2026-12-21')).toBe(1)
+    expect(isoDayOfWeek('2026-12-27')).toBe(7)
+    expect(formatWeekRange('2026-12-21')).toContain('21 - 27')
+    expect(formatWeekRange('2026-12-28')).toContain('2027')
+    expect(formatMonthYear('2026-12-01')).toMatch(/Desember 2026/i)
   })
 })

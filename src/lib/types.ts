@@ -82,6 +82,16 @@ export interface MonthlyReview {
   updated_at: string
 }
 
+export type WeeklyReviewInput = Pick<
+  WeeklyReview,
+  'week_start' | 'progress' | 'regress' | 'next_plan' | 'score'
+>
+
+export type MonthlyReviewInput = Pick<
+  MonthlyReview,
+  'month' | 'achievements' | 'shortcomings' | 'next_focus'
+>
+
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   todo: 'To Do',
   in_progress: 'In Progress',

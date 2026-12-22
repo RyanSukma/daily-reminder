@@ -7,10 +7,33 @@ import { TaskFormDialog } from '../components/tasks/TaskFormDialog'
 import { TaskRow } from '../components/tasks/TaskRow'
 import { useAreas } from '../hooks/useAreas'
 import { useGoals } from '../hooks/useGoals'
+import { useMonthlyReviews, useWeeklyReviews } from '../hooks/useReviews'
 import { useCreateTask, useDeleteTask, useTasks, useUpdateTask } from '../hooks/useTasks'
-import { formatDate, todayWib, toWibDate } from '../lib/dates'
-import { isDueOn, isOverdue, progressPercent } from '../lib/metrics'
-import type { Area, Goal, Task, TaskInput, TaskPriority, TaskStatus } from '../lib/types'
+import {
+  endOfWeek,
+  formatDate,
+  formatWeekRange,
+  startOfWeek,
+  todayWib,
+  toWibDate,
+} from '../lib/dates'
+import {
+  isDueOn,
+  isOverdue,
+  isWeeklyReviewFilled,
+  periodStats,
+  progressPercent,
+} from '../lib/metrics'
+import type {
+  Area,
+  Goal,
+  MonthlyReview,
+  Task,
+  TaskInput,
+  TaskPriority,
+  TaskStatus,
+  WeeklyReview,
+} from '../lib/types'
 
 const PRIORITY_WEIGHT: Record<TaskPriority, number> = {
   high: 0,
@@ -21,12 +44,16 @@ const PRIORITY_WEIGHT: Record<TaskPriority, number> = {
 const EMPTY_TASKS: Task[] = []
 const EMPTY_AREAS: Area[] = []
 const EMPTY_GOALS: Goal[] = []
+const EMPTY_WEEKLY: WeeklyReview[] = []
+const EMPTY_MONTHLY: MonthlyReview[] = []
 
 export function TodayPage() {
   const today = todayWib()
   const tasksQuery = useTasks()
   const areasQuery = useAreas()
   const goalsQuery = useGoals()
+  const weeklyReviewsQuery = useWeeklyReviews()
+  const monthlyReviewsQuery = useMonthlyReviews()
   const createTask = useCreateTask()
   const updateTask = useUpdateTask()
   const deleteTask = useDeleteTask()
@@ -39,6 +66,19 @@ export function TodayPage() {
   const tasks = tasksQuery.data ?? EMPTY_TASKS
   const areas = areasQuery.data ?? EMPTY_AREAS
   const goals = goalsQuery.data ?? EMPTY_GOALS
+  const weeklyReviews = weeklyReviewsQuery.data ?? EMPTY_WEEKLY
+  const monthlyReviews = monthlyReviewsQuery.data ?? EMPTY_MONTHLY
+
+  const currentMonday = startOfWeek(today)
+  const currentSunday = endOfWeek(currentMonday)
+  const thisWeekStats = useMemo(
+    () => periodStats(tasks, currentMonday, currentSunday, today),
+    [tasks, currentMonday, currentSunday, today],
+  )
+  const thisWeekReview = useMemo(
+    () => weeklyReviews.find((r) => r.week_start === currentMonday) ?? null,
+    [weeklyReviews, currentMonday],
+  )
 
   const areaById = useMemo(() => new Map(areas.map((a) => [a.id, a])), [areas])
   const goalById = useMemo(() => new Map(goals.map((g) => [g.id, g])), [goals])
@@ -164,7 +204,12 @@ export function TodayPage() {
       </header>
 
       {!tasksQuery.isLoading && !tasksQuery.isError ? (
-        <ReminderBanner tasks={tasks} today={today} />
+        <ReminderBanner
+          tasks={tasks}
+          today={today}
+          weeklyReviews={weeklyReviews}
+          monthlyReviews={monthlyReviews}
+        />
       ) : null}
 
       <section
@@ -399,6 +444,33 @@ export function TodayPage() {
           ) : null}
         </>
       )}
+
+      <section
+        aria-labelledby="heading-ringkasan-minggu"
+        className="flex flex-col gap-4 rounded-[16px] border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-5 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div>
+          <p className="font-mono-label text-xs font-semibold text-[var(--text-secondary)]">
+            MINGGU BERJALAN · {formatWeekRange(currentMonday).toUpperCase()}
+          </p>
+          <h2 id="heading-ringkasan-minggu" className="font-display mt-1 text-lg font-semibold">
+            {thisWeekStats.completed} task selesai minggu ini ({thisWeekStats.onTime} tepat waktu,{' '}
+            {thisWeekStats.late} terlambat)
+          </h2>
+          <p className="font-editorial mt-1 text-sm text-[var(--text-secondary)]">
+            {isWeeklyReviewFilled(thisWeekReview)
+              ? `Catatan review minggu ini sudah tersimpan${thisWeekReview?.score ? ` dengan skor ${thisWeekReview.score}/5` : ''}.`
+              : 'Catat progress dan regress minggu ini supaya evaluasi akhir bulan punya data lengkap.'}
+          </p>
+        </div>
+
+        <Link
+          to={`/review?tab=mingguan&week=${currentMonday}`}
+          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)] active:translate-y-px"
+        >
+          {isWeeklyReviewFilled(thisWeekReview) ? 'Lihat review minggu ini' : 'Isi review mingguan'}
+        </Link>
+      </section>
 
       {activeGoals.length > 0 ? (
         <section aria-labelledby="heading-goal-aktif" className="space-y-4">

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../hooks/useAuth'
+import { useMonthlyReviews, useWeeklyReviews } from '../hooks/useReviews'
 import { useTasks } from '../hooks/useTasks'
 import { formatDate, todayWib } from '../lib/dates'
 import { getDeadlineReminders } from '../lib/filters'
+import { getPendingReviewReminders } from '../lib/metrics'
 import {
   GoalFlagIcon,
+  ReviewJournalIcon,
   SettingsSlidersIcon,
   SidebarToggleIcon,
   TaskLedgerIcon,
@@ -34,12 +37,15 @@ const PAGE_TITLES: Record<string, string> = {
   '/': 'Hari Ini · Progres',
   '/task': 'Semua Task · Progres',
   '/goal': 'Goal · Progres',
+  '/review': 'Review & Evaluasi · Progres',
   '/pengaturan': 'Pengaturan · Progres',
 }
 
 export function AppLayout() {
   const { isPreview, userEmail, signOut } = useAuth()
   const tasksQuery = useTasks()
+  const weeklyReviewsQuery = useWeeklyReviews()
+  const monthlyReviewsQuery = useMonthlyReviews()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
@@ -81,6 +87,28 @@ export function AppLayout() {
     return null
   }, [tasksQuery.data, todayIso])
 
+  const reviewBadge = useMemo<NavBadge | null>(() => {
+    if (weeklyReviewsQuery.isLoading || monthlyReviewsQuery.isLoading) return null
+    const pending = getPendingReviewReminders(
+      todayIso,
+      weeklyReviewsQuery.data ?? [],
+      monthlyReviewsQuery.data ?? [],
+    )
+    const count = (pending.weekly ? 1 : 0) + (pending.monthly ? 1 : 0)
+    if (count === 0) return null
+    return {
+      count,
+      urgent: true,
+      ariaLabel: `${count} review belum diisi`,
+    }
+  }, [
+    todayIso,
+    weeklyReviewsQuery.isLoading,
+    monthlyReviewsQuery.isLoading,
+    weeklyReviewsQuery.data,
+    monthlyReviewsQuery.data,
+  ])
+
   const navItems: NavItem[] = [
     {
       to: '/',
@@ -104,8 +132,16 @@ export function AppLayout() {
       icon: (props) => <GoalFlagIcon {...props} />,
     },
     {
+      to: '/review',
+      label: 'Review',
+      group: 'workspace',
+      icon: (props) => <ReviewJournalIcon {...props} />,
+      badge: reviewBadge,
+    },
+    {
       to: '/pengaturan',
       label: 'Pengaturan',
+      mobileLabel: 'Setelan',
       group: 'system',
       icon: (props) => <SettingsSlidersIcon {...props} />,
     },
@@ -258,7 +294,7 @@ export function AppLayout() {
           aria-label="Navigasi utama seluler"
           className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-overlay)] md:hidden"
         >
-          <ul className="mx-auto grid max-w-lg grid-cols-4 gap-1.5">
+          <ul className="mx-auto grid max-w-xl grid-cols-5 gap-1">
             {navItems.map((item) => (
               <li key={item.to}>
                 <NavLink

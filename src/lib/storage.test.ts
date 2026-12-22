@@ -8,11 +8,15 @@ import {
   deleteTaskRecord,
   fetchAreas,
   fetchGoals,
+  fetchMonthlyReviews,
   fetchTasks,
+  fetchWeeklyReviews,
   reorderAreasRecords,
   updateAreaRecord,
   updateGoalRecord,
   updateTaskRecord,
+  upsertMonthlyReviewRecord,
+  upsertWeeklyReviewRecord,
 } from './storage'
 
 describe('local preview storage', () => {
@@ -106,5 +110,47 @@ describe('local preview storage', () => {
     expect(await fetchGoals(true)).toHaveLength(0)
     const remainingTask = (await fetchTasks(true)).find((t) => t.id === linkedTask.id)
     expect(remainingTask?.goal_id).toBeNull()
+  })
+
+  it('upserts weekly and monthly reviews uniquely by week_start and month', async () => {
+    await upsertWeeklyReviewRecord(
+      {
+        week_start: '2026-12-21',
+        progress: 'Bab 1 beres',
+        regress: 'Kurang tidur',
+        next_plan: 'Tidur jam 22.30',
+        score: 4,
+      },
+      null,
+      true,
+    )
+    await upsertWeeklyReviewRecord(
+      {
+        week_start: '2026-12-21',
+        progress: 'Bab 1 dan 2 beres',
+        regress: 'Kurang tidur',
+        next_plan: 'Tidur jam 22.30',
+        score: 5,
+      },
+      null,
+      true,
+    )
+    const weekly = await fetchWeeklyReviews(true)
+    expect(weekly).toHaveLength(1)
+    expect(weekly[0]).toMatchObject({ progress: 'Bab 1 dan 2 beres', score: 5 })
+
+    await upsertMonthlyReviewRecord(
+      {
+        month: '2026-12-01',
+        achievements: 'Lulus praktikum',
+        shortcomings: 'Olahraga belum rutin',
+        next_focus: 'Lari 3x seminggu',
+      },
+      null,
+      true,
+    )
+    const monthly = await fetchMonthlyReviews(true)
+    expect(monthly).toHaveLength(1)
+    expect(monthly[0].achievements).toBe('Lulus praktikum')
   })
 })

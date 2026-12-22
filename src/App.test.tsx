@@ -10,7 +10,7 @@ vi.mock('./lib/supabase', () => ({
 
 import App from './App'
 
-describe('App end-to-end interactive flow (Phases 1 to 3)', () => {
+describe('App end-to-end interactive flow (Phases 1 to 4)', () => {
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
@@ -256,6 +256,52 @@ describe('App end-to-end interactive flow (Phases 1 to 3)', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Buka di Semua Task atau Kanban' }))
     expect(window.location.search).toContain('goal=')
     expect(await screen.findByText('Latihan Graph BFS dan DFS')).toBeInTheDocument()
+
+    // 11. Phase 4: Fill Weekly Review & inspect Monthly Evaluation charts and unachieved goals
+    fireEvent.click(within(desktopNav).getByRole('link', { name: 'Review' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Review & evaluasi' }),
+    ).toBeInTheDocument()
+
+    // Navigate to previous week and back to current week
+    fireEvent.click(screen.getByRole('button', { name: 'Minggu sebelumnya' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Minggu ini' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '4 · Baik' }))
+    fireEvent.change(screen.getByLabelText(/Progress \(apa yang berhasil/i), {
+      target: { value: 'Menyelesaikan laporan Basis Data dan BST tepat waktu.' },
+    })
+    fireEvent.change(screen.getByLabelText(/Regress \(apa yang mundur/i), {
+      target: { value: 'Latihan Graph BFS masih tertunda.' },
+    })
+    fireEvent.change(screen.getByLabelText(/Rencana minggu depan/i), {
+      target: { value: 'Selesaikan modul Graph hari Selasa pagi.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan review mingguan' }))
+    expect(await screen.findByText('Sudah tercatat')).toBeInTheDocument()
+
+    // Switch to Monthly Evaluation tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Evaluasi Bulanan' }))
+    expect(window.location.search).toContain('tab=bulanan')
+    expect(await screen.findByText('4.0/5')).toBeInTheDocument()
+    expect(
+      screen.getByText('Menyelesaikan laporan Basis Data dan BST tepat waktu.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Kuasai Algoritma dan Struktur Data' }),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/Pencapaian utama bulan ini/i), {
+      target: { value: 'Fondasi struktur data pohon selesai.' },
+    })
+    fireEvent.change(screen.getByLabelText(/Apa yang masih kurang atau belum tercapai/i), {
+      target: { value: 'Algoritma graf belum tuntas 100%.' },
+    })
+    fireEvent.change(screen.getByLabelText(/Fokus utama bulan depan/i), {
+      target: { value: 'Tuntaskan seluruh latihan graf dan persiapan UAS.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan evaluasi bulanan' }))
+    expect(await screen.findByText('Sudah tercatat')).toBeInTheDocument()
 
     // 11. Navigate to Pengaturan, test Area CRUD & reordering, dark mode, then sign out
     fireEvent.click(within(desktopNav).getByRole('link', { name: 'Pengaturan' }))

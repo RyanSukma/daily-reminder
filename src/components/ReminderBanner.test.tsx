@@ -72,4 +72,22 @@ describe('ReminderBanner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sembunyikan' }))
     expect(screen.queryByLabelText('Pengingat tenggat waktu')).not.toBeInTheDocument()
   })
+
+  it('prompts for unfilled weekly review on Monday and monthly review on day 1 to 3', () => {
+    // 2027-01-03 is Sunday and day 3 of January -> both Dec 28 week and Dec 2026 month are due
+    render(
+      <MemoryRouter>
+        <ReminderBanner today="2027-01-03" tasks={[]} weeklyReviews={[]} monthlyReviews={[]} />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('link', { name: /Isi review minggu/i })).toHaveAttribute(
+      'href',
+      '/review?tab=mingguan&week=2026-12-28',
+    )
+    expect(screen.getByRole('link', { name: /Isi evaluasi/i })).toHaveAttribute(
+      'href',
+      '/review?tab=bulanan&month=2026-12-01',
+    )
+  })
 })
