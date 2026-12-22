@@ -80,6 +80,22 @@ describe('App end-to-end interactive flow (Phases 1 to 5)', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
+    // 4b. Daily recurring task CRUD, check-off, and streak on Hari Ini
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah task harian pertama' }))
+    const dailyDialog = screen.getByRole('dialog')
+    fireEvent.change(within(dailyDialog).getByLabelText(/Judul task harian/i), {
+      target: { value: 'Olahraga 30 menit' },
+    })
+    fireEvent.click(within(dailyDialog).getByRole('button', { name: 'Simpan task harian' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByText('Olahraga 30 menit')).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tandai task harian "Olahraga 30 menit" selesai hari ini' }),
+    )
+    expect(await screen.findByText('Streak 1 hari')).toBeInTheDocument()
+    expect(screen.getByText('Task harian tetap (1/1 selesai hari ini)')).toBeInTheDocument()
+
     // 5. Create two tasks: one due today (High) and one overdue (Low)
     const today = todayWib()
     const yesterday = addDays(today, -1)
@@ -279,11 +295,15 @@ describe('App end-to-end interactive flow (Phases 1 to 5)', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Simpan review mingguan' }))
     expect(await screen.findByText('Sudah tercatat')).toBeInTheDocument()
+    expect(await screen.findByText('Konsistensi task harian tetap')).toBeInTheDocument()
+    expect(screen.getByText('Olahraga 30 menit')).toBeInTheDocument()
+    expect(screen.getByText('100%')).toBeInTheDocument()
 
     // Switch to Monthly Evaluation tab
     fireEvent.click(screen.getByRole('tab', { name: 'Evaluasi Bulanan' }))
     expect(window.location.search).toContain('tab=bulanan')
     expect(await screen.findByText('4.0/5')).toBeInTheDocument()
+    expect(screen.getByText(/Konsistensi task harian tetap/i)).toBeInTheDocument()
     expect(
       screen.getByText('Menyelesaikan laporan Basis Data dan BST tepat waktu.'),
     ).toBeInTheDocument()
@@ -358,6 +378,24 @@ describe('App end-to-end interactive flow (Phases 1 to 5)', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Fokus hari ini' }),
     ).toBeInTheDocument()
+
+    // Edit and delete daily recurring task on Hari Ini
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah task harian Olahraga 30 menit' }))
+    const editDailyDialog = screen.getByRole('dialog')
+    fireEvent.change(within(editDailyDialog).getByLabelText(/Judul task harian/i), {
+      target: { value: 'Lari pagi 30 menit' },
+    })
+    fireEvent.click(within(editDailyDialog).getByRole('button', { name: 'Simpan perubahan' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByText('Lari pagi 30 menit')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus task harian Lari pagi 30 menit' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Ya, hapus task harian' }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByText('Lari pagi 30 menit')).not.toBeInTheDocument()
+    })
     fireEvent.click(within(mobileNav).getByRole('link', { name: 'Pengaturan' }))
 
     fireEvent.click(

@@ -15,6 +15,7 @@ Aplikasi web produktivitas dan refleksi diri personal untuk mengelola task haria
 3. Jalankan migrasi SQL secara berurutan di **Supabase Dashboard -> SQL Editor**:
    - `supabase/migrations/0001_init.sql` (skema inti, RLS per pengguna, trigger `completed_at`, dan 6 area hidup bawaan)
    - `supabase/migrations/0002_reminders.sql` (tabel `user_settings` untuk pengingat email harian)
+   - `supabase/migrations/0004_daily_tasks.sql` (tabel `daily_tasks` dan `daily_task_logs` untuk task harian tetap dan streak)
 4. Jalankan server pengembangan:
    ```bash
    npm run dev -- --host

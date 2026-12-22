@@ -1,19 +1,25 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   createAreaRecord,
+  createDailyTaskRecord,
   createGoalRecord,
   createTaskRecord,
   deleteAreaRecord,
+  deleteDailyTaskRecord,
   deleteGoalRecord,
   deleteTaskRecord,
   fetchAreas,
+  fetchDailyTaskLogs,
+  fetchDailyTasks,
   fetchGoals,
   fetchMonthlyReviews,
   fetchTasks,
   fetchUserSettings,
   fetchWeeklyReviews,
   reorderAreasRecords,
+  setDailyTaskCompletionRecord,
   updateAreaRecord,
+  updateDailyTaskRecord,
   updateGoalRecord,
   updateTaskRecord,
   upsertMonthlyReviewRecord,
@@ -164,5 +170,38 @@ describe('local preview storage', () => {
     const toggled = await upsertUserSettingsRecord({ email_reminder: false }, null, true)
     expect(toggled.email_reminder).toBe(false)
     expect((await fetchUserSettings(null, true)).email_reminder).toBe(false)
+  })
+
+  it('creates, logs daily completions, updates, and deletes daily tasks with cascading log cleanup', async () => {
+    const area = await createAreaRecord({ name: 'KesehatanTest', color: '#22c55e' }, true)
+    const daily = await createDailyTaskRecord(
+      { title: 'Minum air 2L', area_id: area.id, days_of_week: [1, 2, 3, 4, 5] },
+      true,
+    )
+    expect(daily.days_of_week).toEqual([1, 2, 3, 4, 5])
+
+    await setDailyTaskCompletionRecord(daily.id, '2026-12-22', true, null, true)
+    await setDailyTaskCompletionRecord(daily.id, '2026-12-22', true, null, true)
+    expect(await fetchDailyTaskLogs(true)).toHaveLength(1)
+
+    const updated = await updateDailyTaskRecord(
+      daily.id,
+      { title: 'Minum air 2.5L', days_of_week: [1, 2, 3, 4, 5, 6, 7] },
+      true,
+    )
+    expect(updated.title).toBe('Minum air 2.5L')
+    expect(updated.days_of_week).toHaveLength(7)
+
+    // Deleting the linked area clears area_id without removing the daily task.
+    await deleteAreaRecord(area.id, true)
+    expect((await fetchDailyTasks(true))[0].area_id).toBeNull()
+
+    await setDailyTaskCompletionRecord(daily.id, '2026-12-22', false, null, true)
+    expect(await fetchDailyTaskLogs(true)).toHaveLength(0)
+
+    await setDailyTaskCompletionRecord(daily.id, '2026-12-21', true, null, true)
+    await deleteDailyTaskRecord(daily.id, true)
+    expect(await fetchDailyTasks(true)).toHaveLength(0)
+    expect(await fetchDailyTaskLogs(true)).toHaveLength(0)
   })
 })

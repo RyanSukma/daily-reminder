@@ -1,8 +1,14 @@
+import { normalizeWeekdays } from './daily-tasks'
 import { supabase } from './supabase'
 import type {
   Area,
   AreaInput,
   AreaPatch,
+  DailyTask,
+  DailyTaskInput,
+  DailyTaskLog,
+  DailyTaskPatch,
+  DateString,
   Goal,
   GoalInput,
   GoalPatch,
@@ -20,6 +26,8 @@ import type {
 const PREVIEW_TASKS_KEY = 'progres.preview.tasks'
 const PREVIEW_AREAS_KEY = 'progres.preview.areas'
 const PREVIEW_GOALS_KEY = 'progres.preview.goals'
+const PREVIEW_DAILY_TASKS_KEY = 'progres.preview.daily_tasks'
+const PREVIEW_DAILY_TASK_LOGS_KEY = 'progres.preview.daily_task_logs'
 const PREVIEW_WEEKLY_REVIEWS_KEY = 'progres.preview.weekly_reviews'
 const PREVIEW_MONTHLY_REVIEWS_KEY = 'progres.preview.monthly_reviews'
 const PREVIEW_USER_SETTINGS_KEY = 'progres.preview.user_settings'
@@ -200,6 +208,11 @@ export async function deleteAreaRecord(id: string, isPreview: boolean): Promise<
       t.area_id === id ? { ...t, area_id: null } : t,
     )
     writeJsonList(PREVIEW_TASKS_KEY, tasks)
+
+    const dailyTasks = readJsonList<DailyTask>(PREVIEW_DAILY_TASKS_KEY).map((dt) =>
+      dt.area_id === id ? { ...dt, area_id: null } : dt,
+    )
+    writeJsonList(PREVIEW_DAILY_TASKS_KEY, dailyTasks)
     return
   }
 
@@ -690,4 +703,188 @@ export async function invokeTestReminderEmail(isPreview: boolean): Promise<TestR
     recipient: payload?.recipient ?? 'email akun kamu',
     totalTasksInDigest: payload?.totalTasksInDigest ?? 0,
   }
+}
+
+function formatDailyTasksTableError(message: string): string {
+  const lower = message.toLowerCase()
+  if (
+    (lower.includes('daily_tasks') || lower.includes('daily_task_logs')) &&
+    (lower.includes('does not exist') || lower.includes('could not find'))
+  ) {
+    return 'Tabel daily_tasks belum dibuat di Supabase. Jalankan file supabase/migrations/0004_daily_tasks.sql di SQL Editor.'
+  }
+  return message
+}
+
+export async function fetchDailyTasks(isPreview: boolean): Promise<DailyTask[]> {
+  if (isPreview) {
+    return readJsonList<DailyTask>(PREVIEW_DAILY_TASKS_KEY)
+      .map((dt) => ({ ...dt, days_of_week: normalizeWeekdays(dt.days_of_week) }))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+  }
+  const { data, error } = await supabase
+    .from('daily_tasks')
+    .select('*')
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(formatDailyTasksTableError(error.message))
+  return ((data ?? []) as DailyTask[]).map((dt) => ({
+    ...dt,
+    days_of_week: normalizeWeekdays(dt.days_of_week),
+  }))
+}
+
+export async function createDailyTaskRecord(
+  input: DailyTaskInput,
+  isPreview: boolean,
+): Promise<DailyTask> {
+  const days = normalizeWeekdays(input.days_of_week)
+  if (isPreview) {
+    const now = new Date().toISOString()
+    const list = readJsonList<DailyTask>(PREVIEW_DAILY_TASKS_KEY)
+    const next: DailyTask = {
+      id: crypto.randomUUID(),
+      user_id: PREVIEW_USER_ID,
+      title: input.title.trim(),
+      area_id: input.area_id || null,
+      days_of_week: days,
+      created_at: now,
+      updated_at: now,
+    }
+    writeJsonList(PREVIEW_DAILY_TASKS_KEY, [...list, next])
+    return next
+  }
+
+  const { data, error } = await supabase
+    .from('daily_tasks')
+    .insert({
+      title: input.title.trim(),
+      area_id: input.area_id || null,
+      days_of_week: days,
+    })
+    .select('*')
+    .single()
+  if (error) throw new Error(formatDailyTasksTableError(error.message))
+  const row = data as DailyTask
+  return { ...row, days_of_week: normalizeWeekdays(row.days_of_week) }
+}
+
+export async function updateDailyTaskRecord(
+  id: string,
+  patch: DailyTaskPatch,
+  isPreview: boolean,
+): Promise<DailyTask> {
+  if (isPreview) {
+    const list = readJsonList<DailyTask>(PREVIEW_DAILY_TASKS_KEY)
+    const idx = list.findIndex((dt) => dt.id === id)
+    if (idx === -1) throw new Error('Task harian tidak ditemukan.')
+    const current = list[idx]
+    const updated: DailyTask = {
+      ...current,
+      ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+      ...(patch.area_id !== undefined ? { area_id: patch.area_id || null } : {}),
+      ...(patch.days_of_week !== undefined
+        ? { days_of_week: normalizeWeekdays(patch.days_of_week) }
+        : {}),
+      updated_at: new Date().toISOString(),
+    }
+    const copy = [...list]
+    copy[idx] = updated
+    writeJsonList(PREVIEW_DAILY_TASKS_KEY, copy)
+    return updated
+  }
+
+  const cleanPatch: Record<string, unknown> = {}
+  if (patch.title !== undefined) cleanPatch.title = patch.title.trim()
+  if (patch.area_id !== undefined) cleanPatch.area_id = patch.area_id || null
+  if (patch.days_of_week !== undefined) {
+    cleanPatch.days_of_week = normalizeWeekdays(patch.days_of_week)
+  }
+
+  const { data, error } = await supabase
+    .from('daily_tasks')
+    .update(cleanPatch)
+    .eq('id', id)
+    .select('*')
+    .single()
+  if (error) throw new Error(formatDailyTasksTableError(error.message))
+  const row = data as DailyTask
+  return { ...row, days_of_week: normalizeWeekdays(row.days_of_week) }
+}
+
+export async function deleteDailyTaskRecord(id: string, isPreview: boolean): Promise<void> {
+  if (isPreview) {
+    const tasks = readJsonList<DailyTask>(PREVIEW_DAILY_TASKS_KEY).filter((dt) => dt.id !== id)
+    writeJsonList(PREVIEW_DAILY_TASKS_KEY, tasks)
+    const logs = readJsonList<DailyTaskLog>(PREVIEW_DAILY_TASK_LOGS_KEY).filter(
+      (log) => log.daily_task_id !== id,
+    )
+    writeJsonList(PREVIEW_DAILY_TASK_LOGS_KEY, logs)
+    return
+  }
+
+  const { error } = await supabase.from('daily_tasks').delete().eq('id', id)
+  if (error) throw new Error(formatDailyTasksTableError(error.message))
+}
+
+export async function fetchDailyTaskLogs(isPreview: boolean): Promise<DailyTaskLog[]> {
+  if (isPreview) {
+    return readJsonList<DailyTaskLog>(PREVIEW_DAILY_TASK_LOGS_KEY).sort((a, b) =>
+      b.completed_on.localeCompare(a.completed_on),
+    )
+  }
+  const { data, error } = await supabase
+    .from('daily_task_logs')
+    .select('*')
+    .order('completed_on', { ascending: false })
+  if (error) throw new Error(formatDailyTasksTableError(error.message))
+  return (data ?? []) as DailyTaskLog[]
+}
+
+export async function setDailyTaskCompletionRecord(
+  dailyTaskId: string,
+  completedOn: DateString,
+  completed: boolean,
+  userId: string | null,
+  isPreview: boolean,
+): Promise<void> {
+  if (isPreview) {
+    const logs = readJsonList<DailyTaskLog>(PREVIEW_DAILY_TASK_LOGS_KEY)
+    const filtered = logs.filter(
+      (l) => !(l.daily_task_id === dailyTaskId && l.completed_on === completedOn),
+    )
+    if (completed) {
+      const next: DailyTaskLog = {
+        id: crypto.randomUUID(),
+        user_id: PREVIEW_USER_ID,
+        daily_task_id: dailyTaskId,
+        completed_on: completedOn,
+        created_at: new Date().toISOString(),
+      }
+      writeJsonList(PREVIEW_DAILY_TASK_LOGS_KEY, [next, ...filtered])
+    } else {
+      writeJsonList(PREVIEW_DAILY_TASK_LOGS_KEY, filtered)
+    }
+    return
+  }
+
+  if (completed) {
+    if (!userId) throw new Error('Sesi pengguna tidak ditemukan.')
+    const { error } = await supabase.from('daily_task_logs').upsert(
+      {
+        user_id: userId,
+        daily_task_id: dailyTaskId,
+        completed_on: completedOn,
+      },
+      { onConflict: 'daily_task_id,completed_on', ignoreDuplicates: true },
+    )
+    if (error) throw new Error(formatDailyTasksTableError(error.message))
+    return
+  }
+
+  const { error } = await supabase
+    .from('daily_task_logs')
+    .delete()
+    .eq('daily_task_id', dailyTaskId)
+    .eq('completed_on', completedOn)
+  if (error) throw new Error(formatDailyTasksTableError(error.message))
 }

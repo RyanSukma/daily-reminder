@@ -103,6 +103,31 @@ export interface UserSettings {
 
 export type UserSettingsPatch = Partial<Pick<UserSettings, 'email_reminder' | 'timezone'>>
 
+/** ISO weekday number: 1 = Monday .. 7 = Sunday. */
+export type IsoWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7
+
+export interface DailyTask {
+  id: string
+  user_id: string
+  title: string
+  area_id: string | null
+  days_of_week: IsoWeekday[]
+  created_at: string
+  updated_at: string
+}
+
+export type DailyTaskInput = Pick<DailyTask, 'title' | 'area_id' | 'days_of_week'>
+
+export type DailyTaskPatch = Partial<DailyTaskInput>
+
+export interface DailyTaskLog {
+  id: string
+  user_id: string
+  daily_task_id: string
+  completed_on: DateString
+  created_at: string
+}
+
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   todo: 'To Do',
   in_progress: 'In Progress',

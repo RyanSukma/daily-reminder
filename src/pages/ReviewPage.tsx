@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { MonthlyReviewPanel } from '../components/reviews/MonthlyReviewPanel'
 import { WeeklyReviewPanel } from '../components/reviews/WeeklyReviewPanel'
 import { useAreas } from '../hooks/useAreas'
+import { useDailyTaskLogs, useDailyTasks } from '../hooks/useDailyTasks'
 import { useGoals } from '../hooks/useGoals'
 import {
   useMonthlyReviews,
@@ -12,13 +13,23 @@ import {
 } from '../hooks/useReviews'
 import { useTasks } from '../hooks/useTasks'
 import { startOfMonth, startOfWeek, todayWib } from '../lib/dates'
-import type { Area, Goal, MonthlyReview, Task, WeeklyReview } from '../lib/types'
+import type {
+  Area,
+  DailyTask,
+  DailyTaskLog,
+  Goal,
+  MonthlyReview,
+  Task,
+  WeeklyReview,
+} from '../lib/types'
 
 type ReviewTab = 'mingguan' | 'bulanan'
 
 const EMPTY_TASKS: Task[] = []
 const EMPTY_AREAS: Area[] = []
 const EMPTY_GOALS: Goal[] = []
+const EMPTY_DAILY_TASKS: DailyTask[] = []
+const EMPTY_DAILY_LOGS: DailyTaskLog[] = []
 const EMPTY_WEEKLY: WeeklyReview[] = []
 const EMPTY_MONTHLY: MonthlyReview[] = []
 
@@ -35,6 +46,8 @@ export function ReviewPage() {
   const tasksQuery = useTasks()
   const areasQuery = useAreas()
   const goalsQuery = useGoals()
+  const dailyTasksQuery = useDailyTasks()
+  const dailyLogsQuery = useDailyTaskLogs()
   const weeklyQuery = useWeeklyReviews()
   const monthlyQuery = useMonthlyReviews()
 
@@ -111,9 +124,15 @@ export function ReviewPage() {
 
   const weeklySaveError = saveWeekly.error instanceof Error ? saveWeekly.error.message : null
   const monthlySaveError = saveMonthly.error instanceof Error ? saveMonthly.error.message : null
+  const dailyHabitError =
+    (dailyTasksQuery.error ?? dailyLogsQuery.error) instanceof Error
+      ? ((dailyTasksQuery.error ?? dailyLogsQuery.error) as Error).message
+      : null
 
   const weeklyList = weeklyQuery.data ?? EMPTY_WEEKLY
   const monthlyList = monthlyQuery.data ?? EMPTY_MONTHLY
+  const dailyTasksList = dailyTasksQuery.data ?? EMPTY_DAILY_TASKS
+  const dailyLogsList = dailyLogsQuery.data ?? EMPTY_DAILY_LOGS
 
   return (
     <div className="space-y-8">
@@ -203,6 +222,15 @@ export function ReviewPage() {
         </div>
       ) : (
         <>
+          {dailyHabitError ? (
+            <div
+              role="alert"
+              className="rounded-[8px] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-4 py-3 text-sm text-[var(--color-danger-text)]"
+            >
+              Statistik task harian tetap belum termuat: {dailyHabitError}
+            </div>
+          ) : null}
+
           <div
             role="tabpanel"
             id="panel-mingguan"
@@ -216,6 +244,8 @@ export function ReviewPage() {
                 today={today}
                 tasks={tasksQuery.data ?? EMPTY_TASKS}
                 areas={areasQuery.data ?? EMPTY_AREAS}
+                dailyTasks={dailyTasksList}
+                dailyTaskLogs={dailyLogsList}
                 reviews={weeklyList}
                 saving={saveWeekly.isPending}
                 saveError={weeklySaveError}
@@ -242,6 +272,8 @@ export function ReviewPage() {
                 tasks={tasksQuery.data ?? EMPTY_TASKS}
                 areas={areasQuery.data ?? EMPTY_AREAS}
                 goals={goalsQuery.data ?? EMPTY_GOALS}
+                dailyTasks={dailyTasksList}
+                dailyTaskLogs={dailyLogsList}
                 weeklyReviews={weeklyList}
                 monthlyReviews={monthlyList}
                 saving={saveMonthly.isPending}

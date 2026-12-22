@@ -291,8 +291,9 @@ export function SettingsPage() {
                 <ol className="list-decimal space-y-1 pl-4">
                   <li>
                     Jalankan isi{' '}
-                    <code className="font-mono-label">supabase/migrations/0001_init.sql</code> dan{' '}
-                    <code className="font-mono-label">0002_reminders.sql</code> di SQL Editor
+                    <code className="font-mono-label">supabase/migrations/0001_init.sql</code>,{' '}
+                    <code className="font-mono-label">0002_reminders.sql</code>, dan{' '}
+                    <code className="font-mono-label">0004_daily_tasks.sql</code> di SQL Editor
                     Supabase.
                   </li>
                   <li>

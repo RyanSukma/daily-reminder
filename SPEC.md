@@ -19,6 +19,7 @@ Task tracker personal untuk meningkatkan produktivitas. Task dihubungkan ke goal
 ## Fitur
 
 - **Task:** judul, deskripsi, status (To Do / In Progress / Done), prioritas (Low / Medium / High), deadline, area, goal.
+- **Task harian tetap:** kebiasaan berulang dengan jadwal hari tertentu (misalnya setiap hari atau Senin sampai Jumat), area opsional, riwayat centang harian per tanggal WIB, dan perhitungan streak.
 - **Tampilan task:** List (sort + filter + pencarian) dan Kanban (drag & drop + tombol pindah).
 - **Area hidup:** 6 default (Kuliah, Kesehatan, Keuangan, Karier, Relasi, Pengembangan Diri), bisa diubah.
 - **Goal:** judul, area, deskripsi, target tanggal, status (aktif / tercapai / dibatalkan). Progress = % task terkait yang selesai.
@@ -35,6 +36,7 @@ Task tracker personal untuk meningkatkan produktivitas. Task dihubungkan ke goal
 | Tepat waktu / terlambat | `completed_at` (tanggal WIB) <= `due_date` / > `due_date` |
 | Overdue | status bukan done dan `due_date` < hari ini |
 | Progress goal | task done / semua task goal (0 task = 0%) |
+| Konsistensi harian | jadwal task harian tercentang / total jadwal aktif pada periode |
 
 ## Fase
 

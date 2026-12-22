@@ -13,6 +13,10 @@ import {
   YAxis,
 } from 'recharts'
 import {
+  computeDailyHabitPeriodSummary,
+  formatScheduleDays,
+} from '../../lib/daily-tasks'
+import {
   addMonths,
   endOfMonth,
   formatDate,
@@ -34,6 +38,8 @@ import { useTheme } from '../../lib/theme-context'
 import {
   GOAL_STATUS_LABEL,
   type Area,
+  type DailyTask,
+  type DailyTaskLog,
   type DateString,
   type Goal,
   type MonthlyReview,
@@ -48,6 +54,8 @@ interface MonthlyReviewPanelProps {
   tasks: Task[]
   areas: Area[]
   goals: Goal[]
+  dailyTasks: DailyTask[]
+  dailyTaskLogs: DailyTaskLog[]
   weeklyReviews: WeeklyReview[]
   monthlyReviews: MonthlyReview[]
   saving: boolean
@@ -63,6 +71,8 @@ export function MonthlyReviewPanel({
   tasks,
   areas,
   goals,
+  dailyTasks,
+  dailyTaskLogs,
   weeklyReviews,
   monthlyReviews,
   saving,
@@ -142,6 +152,11 @@ export function MonthlyReviewPanel({
   )
 
   const areaById = useMemo(() => new Map(areas.map((a) => [a.id, a])), [areas])
+
+  const habitSummary = useMemo(
+    () => computeDailyHabitPeriodSummary(dailyTasks, dailyTaskLogs, areas, firstDay, lastDay, asOf),
+    [dailyTasks, dailyTaskLogs, areas, firstDay, lastDay, asOf],
+  )
 
   const { unachievedGoals, achievedGoals } = useMemo(() => {
     const unachieved: {
@@ -259,7 +274,7 @@ export function MonthlyReviewPanel({
         <p className="font-mono-label text-xs font-semibold text-[var(--color-primary)]">
           IKHTISAR BULAN {monthLabel.toUpperCase()}
         </p>
-        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <div>
             <dt className="font-mono-label text-[11px] font-semibold text-[var(--text-focal-muted)]">
               RATA-RATA SKOR
@@ -294,6 +309,16 @@ export function MonthlyReviewPanel({
             </dt>
             <dd className="font-display mt-1 text-2xl font-semibold text-[var(--color-primary)]">
               {unachievedGoals.length}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-mono-label text-[11px] font-semibold text-[var(--text-focal-muted)]">
+              KONSISTENSI HARIAN
+            </dt>
+            <dd className="font-display mt-1 text-2xl font-semibold text-[var(--color-accent)]">
+              {habitSummary.consistencyPercent !== null
+                ? `${habitSummary.consistencyPercent}%`
+                : 'Belum ada'}
             </dd>
           </div>
         </dl>
@@ -410,6 +435,93 @@ export function MonthlyReviewPanel({
           )}
         </section>
       </div>
+
+      <section aria-labelledby="heading-konsistensi-harian-bulan" className="space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">
+          <h3 id="heading-konsistensi-harian-bulan" className="font-display text-lg font-semibold">
+            Konsistensi task harian tetap ({monthLabel})
+          </h3>
+          {habitSummary.totalScheduled > 0 ? (
+            <span className="font-mono-label text-xs font-semibold text-[var(--text-secondary)]">
+              {habitSummary.totalCompleted}/{habitSummary.totalScheduled} JADWAL (
+              {habitSummary.consistencyPercent ?? 0}%)
+            </span>
+          ) : null}
+        </div>
+
+        {habitSummary.items.length === 0 ? (
+          <p className="font-editorial text-sm text-[var(--text-secondary)]">
+            Belum ada task harian tetap yang dicatat. Tambahkan kebiasaan harian di halaman Hari Ini
+            agar tingkat konsistensinya terhitung otomatis setiap bulan.
+          </p>
+        ) : (
+          <ul className="divide-y divide-[var(--border-subtle)] border-b border-[var(--border-subtle)]">
+            {habitSummary.items.map((item) => {
+              const pct = item.ratePercent ?? 0
+              return (
+                <li
+                  key={item.task.id}
+                  className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {item.area ? (
+                        <span className="font-mono-label inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+                          <span
+                            aria-hidden="true"
+                            className="h-2.5 w-2.5 rounded-full border border-[var(--border-strong)]"
+                            style={{ backgroundColor: item.area.color }}
+                          />
+                          <span>{item.area.name}</span>
+                        </span>
+                      ) : null}
+                      <span className="font-mono-label text-xs font-semibold text-[var(--text-secondary)]">
+                        {formatScheduleDays(item.task.days_of_week)}
+                      </span>
+                      {item.currentStreak > 0 ? (
+                        <span className="font-mono-label rounded-full bg-[var(--color-done-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-done-text)]">
+                          Streak {item.currentStreak} hari
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="font-display mt-1 text-base font-semibold break-words">
+                      {item.task.title}
+                    </p>
+                  </div>
+
+                  <div className="w-full sm:w-56">
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="font-mono-label font-semibold text-[var(--text-secondary)]">
+                        {item.scheduledDays === 0
+                          ? 'BELUM DIJADWALKAN'
+                          : `${item.completedDays}/${item.scheduledDays} HARI`}
+                      </span>
+                      <span className="font-mono-label font-semibold">
+                        {item.ratePercent !== null ? `${pct}%` : '-'}
+                      </span>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label={`Konsistensi ${item.task.title}`}
+                      aria-valuenow={pct}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)]"
+                    >
+                      <div
+                        className={`h-full ${
+                          pct >= 80 ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-primary)]'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
 
       <section aria-labelledby="heading-goal-evaluasi" className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-strong)] pb-2.5">

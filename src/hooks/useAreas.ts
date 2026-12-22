@@ -71,6 +71,7 @@ export function useDeleteArea() {
       void queryClient.invalidateQueries({ queryKey: ['areas', scope] })
       void queryClient.invalidateQueries({ queryKey: ['goals', scope] })
       void queryClient.invalidateQueries({ queryKey: ['tasks', scope] })
+      void queryClient.invalidateQueries({ queryKey: ['daily_tasks', scope] })
     },
   })
 }

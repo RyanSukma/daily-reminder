@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { PlusIcon } from '../components/Icons'
 import { ReminderBanner } from '../components/ReminderBanner'
+import { DailyTasksSection } from '../components/daily-tasks/DailyTasksSection'
 import { DeleteTaskDialog } from '../components/tasks/DeleteTaskDialog'
 import { TaskFormDialog } from '../components/tasks/TaskFormDialog'
 import { TaskRow } from '../components/tasks/TaskRow'
@@ -299,6 +300,8 @@ export function TodayPage() {
           {inlineError}
         </div>
       ) : null}
+
+      <DailyTasksSection today={today} areas={areas} />
 
       {tasksQuery.isLoading ? (
         <div
